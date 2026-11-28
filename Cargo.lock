@@ -305,7 +305,7 @@ dependencies = [
 
 [[package]]
 name = "chisei-core"
-version = "3.0.0"
+version = "4.0.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -343,7 +343,7 @@ dependencies = [
 
 [[package]]
 name = "chisei-gateway"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "async-stream",
  "axum",
@@ -841,7 +841,7 @@ dependencies = [
 
 [[package]]
 name = "ezu-adapter"
-version = "3.1.0"
+version = "4.0.0-rc.1"
 dependencies = [
  "axum",
  "reqwest 0.12.28",
@@ -3118,7 +3118,7 @@ dependencies = [
 
 [[package]]
 name = "sekai-chisei"
-version = "3.1.0"
+version = "4.0.0-rc.1"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -3193,7 +3193,7 @@ dependencies = [
 
 [[package]]
 name = "sekai-client"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -3261,7 +3261,7 @@ dependencies = [
 
 [[package]]
 name = "sekai-core"
-version = "4.0.0"
+version = "5.0.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -3336,7 +3336,7 @@ dependencies = [
 
 [[package]]
 name = "sekai-obs"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
  "http",
  "metrics",
@@ -3371,7 +3371,7 @@ dependencies = [
 
 [[package]]
 name = "sekai-proto"
-version = "3.0.0"
+version = "4.0.0"
 dependencies = [
  "prost",
  "prost-types",
@@ -3399,7 +3399,7 @@ dependencies = [
 
 [[package]]
 name = "sekai-types"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -3413,7 +3413,7 @@ dependencies = [
 
 [[package]]
 name = "sekaictl"
-version = "3.1.0"
+version = "4.0.0-rc.1"
 dependencies = [
  "chisei-core",
  "chisei-provider",

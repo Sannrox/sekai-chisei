@@ -11,7 +11,7 @@ categories = ["api-bindings"]
 
 [dependencies]
 fs2 = "0.4.3"
-sekai-types = { version = "2.0.0", path = "../sekai-types" }
+sekai-types = { version = "3.0.0", path = "../sekai-types" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
