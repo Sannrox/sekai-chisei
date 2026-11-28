@@ -65,6 +65,9 @@ Tenant state, OIDC and OAuth are not Sekai-owned on any backend (ADR 0099,
 - Kioku memory retrieval for `PlanExecution` context is SQLite-only. On
   PostgreSQL the memory step is skipped with its reason, and the run goes on
   without memory context.
+- Listing usable evidence classes for `PlanExecution` context expansion is
+  SQLite-only. On PostgreSQL the list is empty, and the run goes on without
+  evidence-class gates from that listing.
 - Dest-pair `reconcile_missing_execution_evidence` cannot join the Sekai and
   Chisei stores on one connection. On PostgreSQL the reconciler does not run:
   boot logs one warning, and external-action redemptions raise no

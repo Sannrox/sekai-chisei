@@ -587,13 +587,23 @@ pub fn applicable_evidence_classes(
         .into_iter()
         .map(|object| object.id)
         .collect::<Vec<_>>();
-    let classes = match req.sekai_facts.reader().in_process_store() {
-        Ok(sekai) => sekai.list_usable_evidence_classes_for_targets(
-            &target_object_ids,
-            chrono::Utc::now().timestamp_millis(),
-        )?,
-        Err(_) => Vec::new(),
-    };
+    // Listing usable classes is SQLite-only. PostgreSQL and a missing
+    // in-process store both continue with no evidence-class gates, matching
+    // collect_external_evidence_context.
+    let classes = req
+        .sekai_facts
+        .reader()
+        .in_process_store()
+        .ok()
+        .and_then(|sekai| {
+            sekai
+                .list_usable_evidence_classes_for_targets(
+                    &target_object_ids,
+                    chrono::Utc::now().timestamp_millis(),
+                )
+                .ok()
+        })
+        .unwrap_or_default();
     Ok(classes
         .into_iter()
         .map(|(source_type, evidence_type)| EvidenceContextClass {
