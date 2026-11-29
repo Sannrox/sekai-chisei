@@ -457,6 +457,37 @@ pub(super) fn authorize_dataset(
     authorize_dataset_access(service, principals, tenant_context, dataset, write).map(|_| ())
 }
 
+/// Authorizes the four dataset health calls. A source-owned dataset follows
+/// the namespace of the source binding that owns it, as source sync does
+/// (#3568); every other dataset takes [`authorize_dataset`]. A caller refused
+/// on a source-owned dataset gets the same denial as every other dataset API.
+fn authorize_dataset_health(
+    service: &SekaiServiceImpl,
+    principals: &[String],
+    tenant_context: Option<&crate::enterprise::AuthenticatedContext>,
+    dataset: &dataset::Dataset,
+    write: bool,
+) -> Result<(), Status> {
+    if !crate::db::source_batch_dataset::is_source_owned_dataset_id(&dataset.id) {
+        return authorize_dataset(service, principals, tenant_context, dataset, write);
+    }
+    let denied = || Status::permission_denied(SOURCE_OWNED_DATASET_DENIED);
+    let binding_id = crate::db::source_batch_dataset::binding_id_from_dataset_id(&dataset.id)
+        .ok_or_else(denied)?;
+    let namespace = service
+        .db
+        .runtime()
+        .source_binding_namespace(binding_id)
+        .map_err(|_| Status::internal("namespace authorization unavailable"))?
+        .ok_or_else(denied)?;
+    authorize_source_sync_namespace(service, principals, tenant_context, &namespace, write).map_err(
+        |status| match status.code() {
+            tonic::Code::Internal => status,
+            _ => denied(),
+        },
+    )
+}
+
 fn authorize_dataset_access(
     service: &SekaiServiceImpl,
     principals: &[String],
@@ -822,7 +853,7 @@ pub(super) async fn put_dataset_health_check(
         .get_dataset(&check.dataset_id)
         .map_err(Status::internal)?
         .ok_or_else(|| Status::not_found("dataset not found"))?;
-    authorize_dataset(
+    authorize_dataset_health(
         service,
         &principals,
         tenant_context.as_ref(),
@@ -862,7 +893,7 @@ pub(super) async fn list_dataset_health_checks(
         .get_dataset(&inner.dataset_id)
         .map_err(Status::internal)?
         .ok_or_else(|| Status::not_found("dataset not found"))?;
-    authorize_dataset(
+    authorize_dataset_health(
         service,
         &principals,
         tenant_context.as_ref(),
@@ -902,7 +933,7 @@ pub(super) async fn list_dataset_health_results(
         .get_dataset(&inner.dataset_id)
         .map_err(Status::internal)?
         .ok_or_else(|| Status::not_found("dataset not found"))?;
-    authorize_dataset(
+    authorize_dataset_health(
         service,
         &principals,
         tenant_context.as_ref(),
@@ -976,7 +1007,7 @@ pub(super) async fn run_dataset_health_checks(
         .get_dataset(&inner.dataset_id)
         .map_err(Status::internal)?
         .ok_or_else(|| Status::not_found("dataset not found"))?;
-    authorize_dataset(
+    authorize_dataset_health(
         service,
         &principals,
         tenant_context.as_ref(),

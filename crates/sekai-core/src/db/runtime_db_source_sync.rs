@@ -79,6 +79,16 @@ impl RuntimeDb {
         }
     }
 
+    /// The namespace of the source binding `binding_id`, if it exists.
+    pub fn source_binding_namespace(&self, binding_id: &str) -> Result<Option<String>, String> {
+        match self {
+            Self::Sqlite(db) => db.source_binding_namespace(binding_id),
+            Self::Postgres(db) => {
+                crate::db::postgres::off_runtime(|| db.source_binding_namespace(binding_id))
+            }
+        }
+    }
+
     /// Operation identities recorded on `transaction_ids` in `namespace`.
     pub fn source_batch_operation_ids(
         &self,

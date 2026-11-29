@@ -1823,6 +1823,9 @@ pub(super) fn check_dataset_access(
     dataset_binding_after_access(db, security, principals, dataset, write).map(|_| ())
 }
 
+pub(super) const SOURCE_OWNED_DATASET_DENIED: &str =
+    "source-owned datasets cannot be queried or mutated through dataset APIs";
+
 /// Loads the dataset binding once and applies team/ACL. `None` is unbound.
 pub(super) fn dataset_binding_after_access(
     db: &RuntimeDb,
@@ -1832,9 +1835,7 @@ pub(super) fn dataset_binding_after_access(
     write: bool,
 ) -> Result<Option<domain::Object>, Status> {
     if crate::db::source_batch_dataset::is_source_owned_dataset_id(&dataset.id) {
-        return Err(Status::permission_denied(
-            "source-owned datasets cannot be queried or mutated through dataset APIs",
-        ));
+        return Err(Status::permission_denied(SOURCE_OWNED_DATASET_DENIED));
     }
     if dataset.object_id.is_empty() {
         if is_managed_team_principal(db, principals)? {

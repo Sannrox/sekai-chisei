@@ -838,3 +838,123 @@ async fn only_a_placed_runtime_claims_an_external_effect_and_outcome_unknown_is_
         tonic::Code::NotFound
     );
 }
+
+/// #3568: a caller authorized for the owning source's namespace declares,
+/// runs, and reads health checks on a source-owned dataset. Every other
+/// caller gets the denial it got before, and rows stay closed to query.
+#[tokio::test]
+async fn health_checks_on_a_source_owned_dataset_follow_the_source_namespace() {
+    let svc = service();
+    land(&svc, "", "cursor:1", &[("12", None)]);
+    let binding_id = svc
+        .db
+        .runtime()
+        .get_source_sync_state(
+            NS,
+            "acme/repo",
+            source_sync_domain::GITHUB_OBJECT_SYNC_TYPE_DIGEST,
+        )
+        .unwrap()
+        .unwrap()
+        .binding
+        .binding_id;
+    let dataset_id = crate::db::source_batch_dataset::binding_dataset_id(&binding_id, "Issue");
+    let put = |principal: &str| {
+        svc.put_dataset_health_check(as_principal(
+            PutDatasetHealthCheckRequest {
+                check: Some(DatasetHealthCheck {
+                    dataset_id: dataset_id.clone(),
+                    check_id: "at-most-one".into(),
+                    kind: "row_count".into(),
+                    max_rows: 1,
+                    ..Default::default()
+                }),
+            },
+            principal,
+        ))
+    };
+    let list_checks = |principal: &str| {
+        svc.list_dataset_health_checks(as_principal(
+            ListDatasetHealthChecksRequest {
+                dataset_id: dataset_id.clone(),
+                ..Default::default()
+            },
+            principal,
+        ))
+    };
+    let run = |principal: &str| {
+        svc.run_dataset_health_checks(as_principal(
+            RunDatasetHealthChecksRequest {
+                dataset_id: dataset_id.clone(),
+                ..Default::default()
+            },
+            principal,
+        ))
+    };
+    let list_results = |principal: &str| {
+        svc.list_dataset_health_results(as_principal(
+            ListDatasetHealthResultsRequest {
+                dataset_id: dataset_id.clone(),
+                ..Default::default()
+            },
+            principal,
+        ))
+    };
+    let source_owned = |status: Status| {
+        assert_eq!(
+            (status.code(), status.message()),
+            (
+                tonic::Code::PermissionDenied,
+                "source-owned datasets cannot be queried or mutated through dataset APIs"
+            )
+        );
+    };
+
+    put("root").await.unwrap();
+    land(&svc, "cursor:1", "cursor:2", &[("13", None)]);
+    let judged = run("root").await.unwrap().into_inner().results;
+    assert_eq!(judged.len(), 1);
+    assert_eq!(judged[0].check_id, "at-most-one");
+    assert!(!judged[0].passed, "{}", judged[0].detail);
+    let checks = list_checks("reader").await.unwrap().into_inner().checks;
+    assert_eq!(checks.len(), 1);
+    let results = list_results("reader").await.unwrap().into_inner().results;
+    assert_eq!(
+        results
+            .iter()
+            .map(|result| (result.check_id.as_str(), result.passed))
+            .collect::<Vec<_>>(),
+        [("at-most-one", false)]
+    );
+
+    // Read access does not declare or run checks; no access reads nothing.
+    source_owned(put("reader").await.unwrap_err());
+    source_owned(run("reader").await.unwrap_err());
+    source_owned(put("stranger").await.unwrap_err());
+    source_owned(list_checks("stranger").await.unwrap_err());
+    source_owned(run("stranger").await.unwrap_err());
+    source_owned(list_results("stranger").await.unwrap_err());
+
+    source_owned(
+        svc.query_rows(as_principal(
+            QueryRowsRequest {
+                dataset_id: dataset_id.clone(),
+                query: Some(RowQuery::default()),
+            },
+            "root",
+        ))
+        .await
+        .unwrap_err(),
+    );
+    source_owned(
+        svc.append_rows(as_principal(
+            AppendRowsRequest {
+                dataset_id,
+                rows: vec![],
+            },
+            "root",
+        ))
+        .await
+        .unwrap_err(),
+    );
+}
