@@ -33,7 +33,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: ezu-adapter
-          image: ghcr.io/sannrox/sekai-chisei:v3.1.0
+          image: ghcr.io/sannrox/sekai-chisei:v4.0.0-rc.1
           command: ["ezu-adapter"]
           securityContext:
             allowPrivilegeEscalation: false

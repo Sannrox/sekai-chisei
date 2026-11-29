@@ -36,7 +36,7 @@ pub const TENKAI_PRODUCTS: &[&str] = &["deploy/tenkai.toml", "deploy/kubernetes/
 /// Inclusive crate-version range of `chisei-gateway` this control plane launches.
 /// Max must match `crates/chisei-gateway/Cargo.toml`; `from_workspace` checks it.
 pub const MINIMUM_COMPATIBLE_GATEWAY: &str = "1.0.0";
-pub const GATEWAY_PACKAGE_VERSION: &str = "1.0.0";
+pub const GATEWAY_PACKAGE_VERSION: &str = "2.0.0";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
