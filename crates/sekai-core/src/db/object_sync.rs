@@ -2126,6 +2126,18 @@ impl SekaiDb {
             .map_err(|error| error.to_string())
     }
 
+    /// The namespace of the source binding `binding_id`, if it exists.
+    pub fn source_binding_namespace(&self, binding_id: &str) -> Result<Option<String>, String> {
+        self.conn()
+            .query_row(
+                "SELECT namespace FROM sekai_source_bindings WHERE binding_id=?1",
+                params![binding_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| error.to_string())
+    }
+
     /// Operation identities recorded on `transaction_ids` in `namespace`
     /// (#3087). Transactions without one are absent from the map.
     pub fn source_batch_operation_ids(

@@ -39,7 +39,11 @@ while earlier versions keep the rows they held (ADR 0172). The batch then
 derives the type through
 `RegisterObjectTypeDatasource` plus `ReindexObjectType`. Ordinary dataset RPCs
 (`QueryRows`, `AppendRows`, `CreateDataset`, `UpdateDataset`) refuse those
-ids; land and reindex use the internal dataset path. Clerk objects and
+ids; land and reindex use the internal dataset path. The dataset health calls
+(`PutDatasetHealthCheck`, `ListDatasetHealthChecks`, `RunDatasetHealthChecks`,
+`ListDatasetHealthResults`) accept those ids under the binding namespace's
+authorization, the same check `ApplySourceBatch` applies: writes need write
+access and the two list calls need read access. Clerk objects and
 identities still write in the land transaction so `GetObject` stays on the
 existing source-sync ids. The checkpoint advances only after index apply.
 Exact replay of an `OPEN` batch after a crash between dataset land and index

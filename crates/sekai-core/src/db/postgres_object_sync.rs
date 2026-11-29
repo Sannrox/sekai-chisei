@@ -1002,6 +1002,18 @@ impl PostgresDb {
         ))
     }
 
+    /// The namespace of the source binding `binding_id`, if it exists.
+    pub fn source_binding_namespace(&self, binding_id: &str) -> Result<Option<String>, String> {
+        Ok(self
+            .connection()?
+            .query_opt(
+                "SELECT namespace FROM sekai_source_bindings WHERE binding_id = $1",
+                &[&binding_id],
+            )
+            .map_err(|error| error.to_string())?
+            .map(|row| row.get(0)))
+    }
+
     /// Operation identities recorded on `transaction_ids` in `namespace`
     /// (#3087). Transactions without one are absent from the map.
     pub fn source_batch_operation_ids(
@@ -2334,6 +2346,17 @@ mod tests {
             .unwrap();
         assert_eq!(state.checkpoint.unwrap().cursor, "cursor:1");
         assert!(state.open_transaction.is_none());
+        // Health calls on a source-owned dataset authorize by this (#3568).
+        assert_eq!(
+            db.source_binding_namespace(&state.binding.binding_id)
+                .unwrap(),
+            Some(namespace)
+        );
+        assert_eq!(
+            db.source_binding_namespace("source-binding-absent")
+                .unwrap(),
+            None
+        );
     }
 
     #[test]

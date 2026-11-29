@@ -34,6 +34,13 @@ pub fn is_source_owned_dataset_id(id: &str) -> bool {
     id.starts_with(DATASET_ID_PREFIX)
 }
 
+/// The binding that owns a source-owned dataset id. Binding ids are
+/// `source-binding-<hex>`, so the first `:` after the prefix ends them.
+pub fn binding_id_from_dataset_id(id: &str) -> Option<&str> {
+    let (binding_id, kind) = id.strip_prefix(DATASET_ID_PREFIX)?.split_once(':')?;
+    (!binding_id.is_empty() && !kind.is_empty()).then_some(binding_id)
+}
+
 pub fn dataset_name(source_instance: &str, kind: &str) -> String {
     format!("source {source_instance} {kind}")
 }
