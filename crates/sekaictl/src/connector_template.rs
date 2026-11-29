@@ -124,13 +124,23 @@ fn manifest(contents: &str, sdk: &SdkSource) -> String {
 mod tests {
     use super::*;
 
+    fn dep_version<'a>(manifest: &'a str, crate_name: &str) -> &'a str {
+        let prefix = format!("{crate_name} = {{ version = \"");
+        manifest
+            .lines()
+            .find_map(|line| line.strip_prefix(prefix.as_str())?.split('"').next())
+            .unwrap_or_else(|| panic!("template pins {crate_name}"))
+    }
+
     #[test]
     fn manifest_points_dependencies_at_the_chosen_sdk() {
         let template = FILES[0].1;
+        let proto_version = dep_version(template, "sekai-proto");
+        let sdk_version = dep_version(template, "sekai-source-sdk");
         let checkout = manifest(template, &SdkSource::Checkout("/src/chisei".into()));
-        assert!(checkout.contains(
-            r#"sekai-source-sdk = { version = "2.0.0", path = "/src/chisei/crates/sekai-source-sdk" }"#
-        ));
+        assert!(checkout.contains(&format!(
+            r#"sekai-source-sdk = {{ version = "{sdk_version}", path = "/src/chisei/crates/sekai-source-sdk" }}"#
+        )));
         let quoted = manifest(template, &SdkSource::Checkout(r#"/src/a"b\c"#.into()));
         assert!(quoted.contains(r#"path = "/src/a\"b\\c/crates/sekai-proto" }"#));
         let repository = manifest(template, &SdkSource::Repository);
@@ -139,10 +149,10 @@ mod tests {
             assert!(line.contains(&git_pin), "{line}");
         }
         assert!(repository.contains(&format!(
-            r#"sekai-proto = {{ version = "3.0.0", {git_pin} }}"#
+            r#"sekai-proto = {{ version = "{proto_version}", {git_pin} }}"#
         )));
         assert!(repository.contains(&format!(
-            r#"sekai-source-sdk = {{ version = "2.0.0", {git_pin} }}"#
+            r#"sekai-source-sdk = {{ version = "{sdk_version}", {git_pin} }}"#
         )));
         assert!(!repository.contains("path = "));
         assert!(repository.ends_with("[workspace]\n"));
