@@ -138,9 +138,9 @@ it.
 Admitted on `ChiseiService` only, like the #1770 reads, and authorized on
 the same tenant path: an assertion reads only its tenant's namespaces, even
 where its subject holds a grant elsewhere. Token callers keep the namespace
-grant check. They stay experimental. `PutEvalDatasetDefinition` is not
-admitted. `tenant_assertion_reads_its_namespaces_eval_datasets` covers all
-five through the token interceptor.
+grant check. They stay experimental.
+`tenant_assertion_reads_its_namespaces_eval_datasets` covers all five
+through the token interceptor.
 
 ## Added in #3089
 
@@ -159,6 +159,22 @@ cannot bind a run to an `artifact_digest`; that stays with credential
 administration. It stays
 experimental. `tenant_assertion_runs_an_eval_dataset_in_its_namespace`
 covers it through the token interceptor.
+
+## Added in #3575
+
+| RPC | Namespace from | Space action |
+| --- | --- | --- |
+| `ChiseiService.PutEvalDatasetDefinition` | request | write |
+
+Admitted on `ChiseiService` only and authorized like `RunEvalDataset`: the
+assertion needs the `sekai.write` scope, writes only its tenant's
+namespaces, and without an enterprise extension its subject needs an editor
+or admin grant there. Token callers keep the editor or admin grant check. A
+malformed definition from an admitted caller is still refused with
+`INVALID_ARGUMENT`. A recorded definition needs namespace administration,
+which stays unavailable to enterprise credentials. It stays experimental.
+`tenant_assertion_puts_an_eval_dataset_definition_in_its_namespace` covers
+it through the token interceptor.
 
 ## Added in #3043
 

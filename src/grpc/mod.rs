@@ -925,6 +925,7 @@ fn enterprise_namespace_rpc(service: &str, method: &str) -> bool {
             | "ListEvalDatasetRunTrend"
             | "CompareEvalDatasetRuns"
             | "RunEvalDataset"
+            | "PutEvalDatasetDefinition"
             | "AppendUsageEvents"
     );
     let expected = if chisei {
@@ -1123,6 +1124,10 @@ fn enterprise_namespace_method(method: &str) -> bool {
             // A run (#3089) writes the request's namespace under the tenant
             // check; its model spend is charged to the namespace budget.
             | "RunEvalDataset"
+            // A synthetic definition put (#3575) writes the request's
+            // namespace under the tenant check; a recorded one stays refused
+            // to enterprise credentials (namespace administration).
+            | "PutEvalDatasetDefinition"
             // Reported usage (#3043) writes each event's namespace under the
             // tenant check; tenant and principal come from the assertion.
             | "AppendUsageEvents"

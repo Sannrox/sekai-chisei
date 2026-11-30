@@ -197,8 +197,23 @@ pub(super) async fn put_eval_dataset_definition(
         return put_recorded_definition(service, req).await;
     }
     let actor = authenticated_actor(&req);
+    let context = enterprise_authenticated_context(&req)?.cloned();
     let request = req.into_inner();
-    require_namespace_write_access(service.sekai_facts.reader(), &actor, &request.namespace)?;
+    // A tenant context (#3575) writes only its tenant's namespaces; any other
+    // caller needs an editor or admin grant.
+    match context.as_ref() {
+        Some(context) => require_enterprise_namespace(
+            service.sekai_facts.reader(),
+            context,
+            &request.namespace,
+            crate::enterprise::NamespaceAction::Write,
+        )?,
+        None => require_namespace_write_access(
+            service.sekai_facts.reader(),
+            &actor,
+            &request.namespace,
+        )?,
+    }
     let store = service.db.runtime_arc();
     let now_ms = chrono::Utc::now().timestamp_millis();
     let stored = tokio::task::spawn_blocking(move || {
