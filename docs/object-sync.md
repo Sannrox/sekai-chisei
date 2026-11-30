@@ -368,6 +368,17 @@ every byte other than ASCII letters, digits, `-`, `_`, `.` and `~` written as
 than changing this one. The object key is the record's `object_key` and its
 `object_key` property; its version is the object's ETag.
 
+Version `2` of the type (#3573) is version `1` plus an optional `id_rule`:
+`v1` (the default) or `k16`. Rule `k16` is the first 16 hex digits of the
+SHA-256 of the object key, `.`, and the `id_column` value with only `%`, `#`,
+`:` and `/` written as `%25`, `%23`, `%3A` and `%2F`. It lets a Source continue
+records that another connector already wrote in its identity: the first pass
+fetches each object once, since the stored versions are not its ETag, and
+upserts the same ids. Those records must carry their `object_key`; an unkeyed
+live record still fails the page. A runtime that does not implement version `2`
+never claims its Sources, so a rolling deploy cannot run a `k16` Source under
+rule `v1`.
+
 Each page walks the prefix listing and the Source's live records, read from the
 plane under the sync's claim (`ListSourceRecordVersions`, ADR 0167), together
 in byte order of object key. An object whose live records all carry its current

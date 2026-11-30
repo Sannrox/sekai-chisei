@@ -29,9 +29,11 @@
 //! completes the sync; the next sync starts a new pass.
 //!
 //! Each row's record id is derived from its object key and its
-//! `id_column` value ([`external_id`], rule `v1`), since a key may hold
-//! characters an id may not; the key itself is the record's object key
-//! and its `object_key` property.
+//! `id_column` value ([`IdRule`]; rule `v1` by default), since a key may
+//! hold characters an id may not; the key itself is the record's object
+//! key and its `object_key` property. Version 2 of the type lets a Source
+//! name the earlier rule `k16`, so it continues records another connector
+//! wrote in its identity under their ids.
 //!
 //! Parsing is bounded: an object larger than [`MAX_OBJECT_BYTES`] or with
 //! more than [`MAX_OBJECT_ROWS`] rows, a row without a usable id, an id
@@ -85,6 +87,7 @@ pub struct ObjectStorage {
     prefix: String,
     record_kind: String,
     id_column: String,
+    id_rule: IdRule,
     fields: Vec<String>,
     /// Where CSV and Parquet objects parse; `None` for JSON.
     parser: Option<(WorkerFormat, Worker)>,
@@ -161,6 +164,11 @@ fn open_object_storage(prepared: &Prepared) -> Result<ObjectStorage, ConnectorFa
             .map_err(|_| ConnectorFailure::Invalid)?;
         (origin, String::new())
     };
+    let id_rule = match text("id_rule").as_deref() {
+        None | Some("v1") => IdRule::V1,
+        Some("k16") => IdRule::K16,
+        Some(_) => return Err(ConnectorFailure::Invalid),
+    };
     let id_column = required("id_column")?;
     if !property_key(&id_column.to_ascii_lowercase()) {
         return Err(ConnectorFailure::Invalid);
@@ -197,10 +205,49 @@ fn open_object_storage(prepared: &Prepared) -> Result<ObjectStorage, ConnectorFa
         prefix: text("prefix").unwrap_or_default(),
         record_kind: required("record_kind")?,
         id_column,
+        id_rule,
         fields,
         parser,
         secret,
     })
+}
+
+/// How a Source derives its record ids. Record ids are stored identity, so
+/// a rule never changes; a Source names the one its records carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IdRule {
+    /// [`external_id`]: `v1.`, 32 hex digits, a dot, the escaped id.
+    V1,
+    /// [`k16_external_id`]: 16 hex digits, a dot, the escaped id.
+    K16,
+}
+
+impl IdRule {
+    /// The record id of the row with `id` in the object at `key`.
+    pub fn external_id(self, key: &str, id: &str) -> String {
+        match self {
+            Self::V1 => external_id(key, id),
+            Self::K16 => k16_external_id(key, id),
+        }
+    }
+}
+
+/// The record id of the row with `id` in the object at `key`, rule `k16`:
+/// the first 16 hex digits of the key's SHA-256, a dot, and the id with
+/// `%`, `#`, `:` and `/` written as `%25`, `%23`, `%3A` and `%2F`. It
+/// carries no rule prefix; it is the rule an earlier connector used.
+pub fn k16_external_id(key: &str, id: &str) -> String {
+    let digest = Sha256::digest(key.as_bytes());
+    let key: String = digest[..8]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let id = id
+        .replace('%', "%25")
+        .replace('#', "%23")
+        .replace(':', "%3A")
+        .replace('/', "%2F");
+    format!("{key}.{id}")
 }
 
 /// The record id of the row with `id` in the object at `key`, rule `v1`:
@@ -545,7 +592,7 @@ impl ObjectStorage {
         row: &serde_json::Map<String, Value>,
         observed_at_ms: i64,
     ) -> Result<SourceRecord, ConnectorFailure> {
-        let external_id = external_id(key, id);
+        let external_id = self.id_rule.external_id(key, id);
         if external_id.len() > MAX_SOURCE_IDENTIFIER_BYTES {
             return Err(ConnectorFailure::Invalid);
         }

@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use sekai_source_sdk::{
-    ConfigError, EgressAllowlist, OBJECT_STORAGE_CONNECTOR, PlaneView, PlaneViewError,
-    RecordVersion, SourceConfig,
+    ConfigError, ConnectorType, EgressAllowlist, OBJECT_STORAGE_CONNECTOR,
+    OBJECT_STORAGE_V2_CONNECTOR, PlaneView, PlaneViewError, RecordVersion, SourceConfig,
 };
 
 use super::*;
@@ -285,9 +285,18 @@ fn config(endpoint: &str, extra: &[(&str, ConfigValue)]) -> SourceConfig {
 }
 
 fn prepared(config: SourceConfig, egress: &[&str], pair: &(String, String)) -> Prepared {
-    OBJECT_STORAGE_CONNECTOR.validate_config(&config).unwrap();
+    prepared_as(&OBJECT_STORAGE_CONNECTOR, config, egress, pair)
+}
+
+fn prepared_as(
+    connector: &'static ConnectorType,
+    config: SourceConfig,
+    egress: &[&str],
+    pair: &(String, String),
+) -> Prepared {
+    connector.validate_config(&config).unwrap();
     Prepared {
-        connector: &OBJECT_STORAGE_CONNECTOR,
+        connector,
         source_instance: "orders".into(),
         config,
         egress: EgressAllowlist::parse(egress).unwrap(),
@@ -645,6 +654,90 @@ fn record_ids_follow_rule_v1() {
         )
     );
     assert_ne!(external_id("a", "b.c"), external_id("a.b", "c"));
+}
+
+#[test]
+fn version_2_names_the_id_rule_and_k16_is_the_earlier_one() {
+    // A fixed vector: 16 hex digits of the key's SHA-256, and only `%`,
+    // `#`, `:` and `/` escaped.
+    assert_eq!(
+        k16_external_id("orders/a b.json", "50% a/b:c#d"),
+        "193d6f73bf20a139.50%25 a%2Fb%3Ac%23d"
+    );
+    assert_eq!(IdRule::V1.external_id("a", "1"), external_id("a", "1"));
+
+    let pair = key_pair();
+    let endpoint = "https://store.example:9000";
+    let rule = |value: &str| config(endpoint, &[("id_rule", ConfigValue::Text(value.into()))]);
+    // Version 1 has no such field, so its Sources can never name one.
+    assert!(matches!(
+        OBJECT_STORAGE_CONNECTOR.validate_config(&rule("k16")),
+        Err(ConfigError::UnknownField)
+    ));
+    let open = |config| {
+        open_object_storage(&prepared_as(
+            &OBJECT_STORAGE_V2_CONNECTOR,
+            config,
+            &["store.example"],
+            &pair,
+        ))
+        .map(|storage| storage.id_rule)
+    };
+    assert_eq!(open(config(endpoint, &[])), Ok(IdRule::V1));
+    assert_eq!(open(rule("k16")), Ok(IdRule::K16));
+    assert_eq!(open(rule("v2")).err(), Some(ConnectorFailure::Invalid));
+}
+
+#[test]
+fn a_k16_source_continues_records_an_earlier_connector_wrote_without_re_keying() {
+    let (pair, fake, port) = store();
+    let endpoint = format!("http://127.0.0.1:{port}");
+    let mut storage = open_object_storage(&prepared_as(
+        &OBJECT_STORAGE_V2_CONNECTOR,
+        config(&endpoint, &[("id_rule", ConfigValue::Text("k16".into()))]),
+        &["127.0.0.1"],
+        &pair,
+    ))
+    .unwrap();
+    // The earlier connector's live records: keyed, k16 ids, its own
+    // versions, and one row its object no longer has.
+    let mut plane = Plane::default();
+    for (key, id) in [
+        ("orders/a.json", "1"),
+        ("orders/a.json", "2"),
+        ("orders/a.json", "gone"),
+        ("orders/b.json", "1"),
+        ("orders/c.json", "8"),
+        ("orders/c.json", "9"),
+    ] {
+        plane
+            .live
+            .insert((key.into(), k16_external_id(key, id)), "earlier".into());
+    }
+    let before: BTreeSet<String> = plane.live.keys().map(|(_, id)| id.clone()).collect();
+
+    let pages = sync(&mut storage, &mut plane, &mut None, 10);
+    let tombstoned: Vec<_> = pages
+        .iter()
+        .flat_map(|page| &page.records)
+        .filter(|record| record.deleted)
+        .map(|record| record.external_id.clone())
+        .collect();
+    assert_eq!(tombstoned, [k16_external_id("orders/a.json", "gone")]);
+    let after: BTreeSet<String> = plane.live.keys().map(|(_, id)| id.clone()).collect();
+    assert_eq!(
+        after,
+        before
+            .into_iter()
+            .filter(|id| *id != k16_external_id("orders/a.json", "gone"))
+            .collect(),
+        "every row that still exists keeps its id"
+    );
+    assert!(plane.live.values().all(|version| version != "earlier"));
+    for key in ["orders/a.json", "orders/b.json", "orders/c.json"] {
+        assert_eq!(fake.fetched(key), 1, "{key} is fetched once");
+    }
+    assert!(plane.applied.values().all(|count| *count == 1));
 }
 
 /// A worker run as `sh -c script worker <format> <max_rows>`, killed
