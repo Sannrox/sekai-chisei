@@ -24,8 +24,8 @@ use sekai_connector_runtime::{
     llm_rows::GatewayRoute, object_storage, relational, rest,
 };
 use sekai_source_sdk::{
-    EVENT_STREAM_CONNECTOR, GITHUB_CONNECTOR, OBJECT_STORAGE_CONNECTOR, RELATIONAL_CONNECTOR,
-    REST_CONNECTOR,
+    EVENT_STREAM_CONNECTOR, GITHUB_CONNECTOR, OBJECT_STORAGE_CONNECTOR,
+    OBJECT_STORAGE_V2_CONNECTOR, RELATIONAL_CONNECTOR, REST_CONNECTOR,
 };
 use serde::Deserialize;
 
@@ -159,7 +159,8 @@ async fn serve() -> Result<(), String> {
         .with(&EVENT_STREAM_CONNECTOR, move |prepared| {
             event_stream::open(prepared, &broker_tls)
         })
-        .with(&OBJECT_STORAGE_CONNECTOR, object_storage::open);
+        .with(&OBJECT_STORAGE_CONNECTOR, object_storage::open)
+        .with(&OBJECT_STORAGE_V2_CONNECTOR, object_storage::open);
     let connectors = with_capture(connectors, ca.as_deref())?;
     let runtime = Runtime::connect(
         plane,

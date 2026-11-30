@@ -308,6 +308,36 @@ pub const OBJECT_STORAGE_CONNECTOR: ConnectorType = ConnectorType {
     }],
 };
 
+/// Version 2 of [`OBJECT_STORAGE_CONNECTOR`]: the same type plus an optional
+/// `id_rule` naming how record ids are derived. `v1` (the default) is
+/// version 1's rule; `k16` is an earlier rule, so a Source can continue the
+/// records another connector already wrote in its identity without
+/// re-keying them. A runtime that does not implement this version never
+/// claims its Sources.
+pub const OBJECT_STORAGE_V2_CONNECTOR: ConnectorType = ConnectorType {
+    name: "object_storage",
+    version: "2",
+    fixed_source: None,
+    operations: &[Operation::Check, Operation::ReadPage],
+    config: &[
+        field("endpoint", ConfigFieldKind::Destination, true),
+        field("region", ConfigFieldKind::Text, true),
+        field("bucket", ConfigFieldKind::Text, true),
+        field("prefix", ConfigFieldKind::Text, false),
+        field("path_style", ConfigFieldKind::Boolean, false),
+        field("format", ConfigFieldKind::Text, false),
+        field("record_kind", ConfigFieldKind::Text, true),
+        field("type_digest", ConfigFieldKind::Text, true),
+        field("id_column", ConfigFieldKind::Text, true),
+        field("fields", ConfigFieldKind::Text, false),
+        field("id_rule", ConfigFieldKind::Text, false),
+    ],
+    credential_slots: &[CredentialSlot {
+        name: "access_key",
+        required: true,
+    }],
+};
+
 /// Row changes of the one table in a PostgreSQL publication, captured
 /// from the write-ahead log by a sandboxed child (ADR 0170), as records of
 /// `record_kind`. `slot` and `publication` name the Source's one
@@ -349,6 +379,7 @@ pub const CONNECTOR_TYPES: &[ConnectorType] = &[
     REST_CONNECTOR,
     EVENT_STREAM_CONNECTOR,
     OBJECT_STORAGE_CONNECTOR,
+    OBJECT_STORAGE_V2_CONNECTOR,
     POSTGRES_CAPTURE_CONNECTOR,
 ];
 
