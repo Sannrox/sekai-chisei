@@ -99,4 +99,20 @@ export class ScopedOntologyClient {
   ticket(operationId: string, input: Ticket): OntologyInvocation {
     return invoke("object_type", "Ticket", operationId, input);
   }
+
+  submitAssign(parameters: Assign, operationId: string) {
+    const call = invoke("action_type", "Assign", operationId, parameters);
+    return {
+      request: {
+        namespace: GENERATED_NAMESPACE,
+        typeId: "Assign",
+        version: "1",
+        parametersJson: JSON.stringify(call.input),
+        idempotencyKey: operationId,
+        requestId: operationId,
+        ontologyDigest: GENERATED_REVISION_DIGEST,
+      },
+      metadata: nativeMetadata(call),
+    };
+  }
 }

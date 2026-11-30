@@ -1,13 +1,15 @@
 //! Revision-pinned TypeScript and Python ontology client codegen (#694, #698).
 //!
 //! Generates a typed client from a **selected** subset of one published
-//! definition revision. The package embeds the revision digest and selected
-//! member identities. It never embeds credentials. Clients target native gRPC
+//! definition revision. The package embeds the revision digest, selected
+//! member identities, and the governed version each selected Action Type
+//! submits (#3576). It never embeds credentials. Clients target native gRPC
 //! or the HTTP projection (#3228, ADR 0160); live invocation reauthorizes on
 //! either. Discovery and generation are not grants.
 
 use crate::http_projection::HTTP_PROJECTION_CONTRACT;
 use crate::sekai::definition_branch::{DefinitionMember, DefinitionRevision};
+use crate::sekai::governed_action_type::GovernedActionType;
 use crate::sekai::object_set::CONTRACT_VERSION as OBJECT_SET_CONTRACT;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -114,6 +116,12 @@ pub struct OntologyClientSelection {
     /// Optional envelope. The selection must be a subset; failures do not name
     /// the envelope or the unpublished catalog.
     pub max_scope: Option<BTreeSet<OntologyClientMemberRef>>,
+    /// Governed Action Type version for each selected `action_type` member,
+    /// keyed by member id (#3576). A revision carries no version and one type
+    /// may have several, so the request names it; generation requires it to
+    /// be registered and enabled.
+    #[serde(default)]
+    pub action_type_versions: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,6 +130,11 @@ pub struct OntologyClientScope {
     pub namespace: String,
     pub revision_digest: String,
     pub selected_members: BTreeSet<OntologyClientMemberRef>,
+    /// The version each generated submit sends, keyed by Action Type id.
+    /// Omitted when empty, so a package without Action Types keeps the
+    /// identity it had before this field existed.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub action_type_versions: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -240,9 +253,16 @@ pub fn ontology_http_pyproject() -> String {
 pub fn generate_ontology_typescript_client(
     revision: &DefinitionRevision,
     members: &[DefinitionMember],
+    action_types: &[GovernedActionType],
     selection: &OntologyClientSelection,
 ) -> Result<GeneratedOntologyClient, OntologyCodegenError> {
-    typescript_client(revision, members, selection, Transport::NativeGrpc)
+    typescript_client(
+        revision,
+        members,
+        action_types,
+        selection,
+        Transport::NativeGrpc,
+    )
 }
 
 /// Generate a TypeScript ontology client whose calls target the plane's
@@ -254,19 +274,33 @@ pub fn generate_ontology_typescript_client(
 pub fn generate_ontology_typescript_http_client(
     revision: &DefinitionRevision,
     members: &[DefinitionMember],
+    action_types: &[GovernedActionType],
     selection: &OntologyClientSelection,
 ) -> Result<GeneratedOntologyClient, OntologyCodegenError> {
-    typescript_client(revision, members, selection, Transport::HttpProjection)
+    typescript_client(
+        revision,
+        members,
+        action_types,
+        selection,
+        Transport::HttpProjection,
+    )
 }
 
 fn typescript_client(
     revision: &DefinitionRevision,
     members: &[DefinitionMember],
+    action_types: &[GovernedActionType],
     selection: &OntologyClientSelection,
     transport: Transport,
 ) -> Result<GeneratedOntologyClient, OntologyCodegenError> {
-    let (selected, scope) =
-        select_rendered_members(revision, members, selection, RESERVED_TS_NAMES, false)?;
+    let (selected, scope) = select_rendered_members(
+        revision,
+        members,
+        action_types,
+        selection,
+        RESERVED_TS_NAMES,
+        false,
+    )?;
     let typescript = render_typescript(&selected, &scope, transport);
     let digest = package_digest(&typescript, &scope)?;
     Ok(GeneratedOntologyClient {
@@ -281,9 +315,16 @@ fn typescript_client(
 pub fn generate_ontology_python_client(
     revision: &DefinitionRevision,
     members: &[DefinitionMember],
+    action_types: &[GovernedActionType],
     selection: &OntologyClientSelection,
 ) -> Result<GeneratedOntologyPythonClient, OntologyCodegenError> {
-    python_client(revision, members, selection, Transport::NativeGrpc)
+    python_client(
+        revision,
+        members,
+        action_types,
+        selection,
+        Transport::NativeGrpc,
+    )
 }
 
 /// Generate a Python ontology client for the HTTP projection, the Python
@@ -291,19 +332,33 @@ pub fn generate_ontology_python_client(
 pub fn generate_ontology_python_http_client(
     revision: &DefinitionRevision,
     members: &[DefinitionMember],
+    action_types: &[GovernedActionType],
     selection: &OntologyClientSelection,
 ) -> Result<GeneratedOntologyPythonClient, OntologyCodegenError> {
-    python_client(revision, members, selection, Transport::HttpProjection)
+    python_client(
+        revision,
+        members,
+        action_types,
+        selection,
+        Transport::HttpProjection,
+    )
 }
 
 fn python_client(
     revision: &DefinitionRevision,
     members: &[DefinitionMember],
+    action_types: &[GovernedActionType],
     selection: &OntologyClientSelection,
     transport: Transport,
 ) -> Result<GeneratedOntologyPythonClient, OntologyCodegenError> {
-    let (selected, scope) =
-        select_rendered_members(revision, members, selection, RESERVED_PY_NAMES, true)?;
+    let (selected, scope) = select_rendered_members(
+        revision,
+        members,
+        action_types,
+        selection,
+        RESERVED_PY_NAMES,
+        true,
+    )?;
     let python = render_python(&selected, &scope, transport)?;
     let digest = python_package_digest(&python, &scope)?;
     Ok(GeneratedOntologyPythonClient {
@@ -316,6 +371,7 @@ fn python_client(
 fn select_rendered_members(
     revision: &DefinitionRevision,
     members: &[DefinitionMember],
+    action_types: &[GovernedActionType],
     selection: &OntologyClientSelection,
     reserved_names: &[&str],
     snake_methods: bool,
@@ -390,6 +446,10 @@ fn select_rendered_members(
             return Err(OntologyCodegenError::UnsupportedProtocol);
         }
         let mut rendered = render_member_types(member)?;
+        if member.member_kind == "action_type" {
+            rendered.action_version =
+                Some(registered_action_version(action_types, selection, &member.member_id)?.into());
+        }
         if snake_methods {
             rendered.type_name = sanitize_py_type_name(&member.member_id);
             rendered.method_name = sanitize_py_method_name(&member.member_id);
@@ -410,13 +470,48 @@ fn select_rendered_members(
         }
     }
 
+    // A version for a type outside the selection would widen the package.
+    if selection.action_type_versions.keys().any(|type_id| {
+        !selection
+            .members
+            .contains(&OntologyClientMemberRef::new("action_type", type_id))
+    }) {
+        return Err(OntologyCodegenError::InvalidContext("action_type version"));
+    }
+
     let scope = OntologyClientScope {
         contract_version: GENERATOR_CONTRACT_VERSION.into(),
         namespace: selection.namespace.clone(),
         revision_digest: revision.revision_digest.clone(),
         selected_members: selection.members.clone(),
+        action_type_versions: selection.action_type_versions.clone(),
     };
     Ok((selected, scope))
+}
+
+/// The version the selection names for one selected Action Type, once the
+/// registry holds it enabled in the selection's namespace. A missing version
+/// is a context error; an unregistered or disabled one is unavailable, like
+/// any other member the caller cannot use.
+fn registered_action_version<'a>(
+    action_types: &[GovernedActionType],
+    selection: &'a OntologyClientSelection,
+    type_id: &str,
+) -> Result<&'a str, OntologyCodegenError> {
+    let version = selection
+        .action_type_versions
+        .get(type_id)
+        .ok_or(OntologyCodegenError::InvalidContext("action_type version"))?;
+    action_types
+        .iter()
+        .any(|registered| {
+            registered.enabled
+                && registered.namespace == selection.namespace
+                && registered.type_id == type_id
+                && registered.version == *version
+        })
+        .then_some(version.as_str())
+        .ok_or(OntologyCodegenError::UnknownMember)
 }
 
 fn validate_context(selection: &OntologyClientSelection) -> Result<(), OntologyCodegenError> {
@@ -436,6 +531,11 @@ fn validate_context(selection: &OntologyClientSelection) -> Result<(), OntologyC
             return Err(OntologyCodegenError::InvalidContext("member"));
         }
     }
+    for (type_id, version) in &selection.action_type_versions {
+        if !is_metadata_safe(type_id) || !is_metadata_safe(version.trim()) {
+            return Err(OntologyCodegenError::InvalidContext("action_type version"));
+        }
+    }
     Ok(())
 }
 
@@ -445,6 +545,9 @@ struct RenderedMember {
     type_name: String,
     method_name: String,
     fields: Vec<RenderedField>,
+    /// The registered version a submit of this Action Type sends; `None` for
+    /// other member kinds.
+    action_version: Option<String>,
 }
 
 struct RenderedField {
@@ -539,6 +642,7 @@ fn render_member_types(member: &DefinitionMember) -> Result<RenderedMember, Onto
         type_name: sanitize_type_name(&member.member_id),
         method_name: sanitize_method_name(&member.member_id),
         fields,
+        action_version: None,
     })
 }
 
@@ -657,8 +761,9 @@ fn render_typescript(
             id = js_string(&member.member_id),
         ));
     }
-    if transport == Transport::HttpProjection {
-        methods.push_str(&typescript_http_methods(selected));
+    match transport {
+        Transport::NativeGrpc => methods.push_str(&typescript_native_submits(selected)),
+        Transport::HttpProjection => methods.push_str(&typescript_http_methods(selected)),
     }
 
     let allowed = selected
@@ -895,7 +1000,9 @@ fn typescript_http_methods(selected: &[RenderedMember]) -> String {
       {{
         namespace: GENERATED_NAMESPACE,
         typeId: {id},
+        version: {version},
         parametersJson: JSON.stringify(call.input),
+        idempotencyKey: operationId,
         requestId: operationId,
         ontologyDigest: GENERATED_REVISION_DIGEST,
       }},
@@ -907,9 +1014,48 @@ fn typescript_http_methods(selected: &[RenderedMember]) -> String {
             type_name = member.type_name,
             kind = js_string(&member.member_kind),
             id = js_string(&member.member_id),
+            version = action_version_literal(member),
         ));
     }
     out
+}
+
+/// Native gRPC submits: each returns the `SubmitActionInstance` request, in
+/// the camelCase field names of the protobuf JSON mapping, and its metadata.
+/// The application sends both through its own gRPC stub.
+fn typescript_native_submits(selected: &[RenderedMember]) -> String {
+    let mut out = String::new();
+    for member in action_members(selected) {
+        out.push_str(&format!(
+            r#"
+  submit{type_name}(parameters: {type_name}, operationId: string) {{
+    const call = invoke({kind}, {id}, operationId, parameters);
+    return {{
+      request: {{
+        namespace: GENERATED_NAMESPACE,
+        typeId: {id},
+        version: {version},
+        parametersJson: JSON.stringify(call.input),
+        idempotencyKey: operationId,
+        requestId: operationId,
+        ontologyDigest: GENERATED_REVISION_DIGEST,
+      }},
+      metadata: nativeMetadata(call),
+    }};
+  }}
+"#,
+            type_name = member.type_name,
+            kind = js_string(&member.member_kind),
+            id = js_string(&member.member_id),
+            version = action_version_literal(member),
+        ));
+    }
+    out
+}
+
+/// The quoted version a generated submit sends for one Action Type.
+fn action_version_literal(member: &RenderedMember) -> String {
+    js_string(member.action_version.as_deref().unwrap_or_default())
 }
 
 /// The request metadata helper for one transport. Both validate the call
@@ -1000,8 +1146,9 @@ fn render_python(
             id = js_string(&member.member_id),
         ));
     }
-    if transport == Transport::HttpProjection {
-        methods.push_str(&python_http_methods(selected));
+    match transport {
+        Transport::NativeGrpc => methods.push_str(&python_native_submits(selected)),
+        Transport::HttpProjection => methods.push_str(&python_http_methods(selected)),
     }
 
     let allowed = selected
@@ -1074,7 +1221,14 @@ class ScopedOntologyClient:
         classes = classes,
         methods = methods,
         import_block = match transport {
-            Transport::NativeGrpc => "from typing import NotRequired, TypedDict\n\n".to_string(),
+            // `json` is imported only when a native submit serializes parameters,
+            // so a package without Action Types is unchanged.
+            Transport::NativeGrpc if action_members(selected).is_empty() => {
+                "from typing import NotRequired, TypedDict\n\n".to_string()
+            }
+            Transport::NativeGrpc => {
+                "import json\nfrom typing import NotRequired, TypedDict\n\n".to_string()
+            }
             Transport::HttpProjection => {
                 "import json\nfrom typing import Literal, NotRequired, TypedDict\n\nfrom sekai_http import invoke_http_json, page_http_json\n\n".to_string()
             }
@@ -1234,7 +1388,9 @@ fn python_http_methods(selected: &[RenderedMember]) -> String {
             {{
                 "namespace": GENERATED_NAMESPACE,
                 "typeId": {id},
+                "version": {version},
                 "parametersJson": json.dumps(call["input"]),
+                "idempotencyKey": operation_id,
                 "requestId": operation_id,
                 "ontologyDigest": GENERATED_REVISION_DIGEST,
             }},
@@ -1246,6 +1402,39 @@ fn python_http_methods(selected: &[RenderedMember]) -> String {
             type_name = member.type_name,
             kind = js_string(&member.member_kind),
             id = js_string(&member.member_id),
+            version = action_version_literal(member),
+        ));
+    }
+    out
+}
+
+/// Python counterpart of [`typescript_native_submits`], with the snake_case
+/// field names a generated protobuf message takes as keyword arguments.
+fn python_native_submits(selected: &[RenderedMember]) -> String {
+    let mut out = String::new();
+    for member in action_members(selected) {
+        out.push_str(&format!(
+            r#"
+    def submit_{method}(self, parameters: {type_name}, operation_id: str) -> dict[str, dict[str, str]]:
+        call = invoke({kind}, {id}, operation_id, parameters)
+        return {{
+            "request": {{
+                "namespace": GENERATED_NAMESPACE,
+                "type_id": {id},
+                "version": {version},
+                "parameters_json": json.dumps(call["input"]),
+                "idempotency_key": operation_id,
+                "request_id": operation_id,
+                "ontology_digest": GENERATED_REVISION_DIGEST,
+            }},
+            "metadata": native_metadata(call),
+        }}
+"#,
+            method = member.method_name,
+            type_name = member.type_name,
+            kind = js_string(&member.member_kind),
+            id = js_string(&member.member_id),
+            version = action_version_literal(member),
         ));
     }
     out
@@ -1644,16 +1833,142 @@ mod tests {
         ])
     }
 
+    /// The registry the fixture catalog generates against: `Assign` at
+    /// version 1, enabled.
+    fn registered() -> Vec<GovernedActionType> {
+        vec![GovernedActionType {
+            namespace: "demo".into(),
+            type_id: "Assign".into(),
+            version: "1".into(),
+            enabled: true,
+            ..Default::default()
+        }]
+    }
+
+    /// A selection that names version 1 for each selected Action Type.
     fn selected(
         revision: &DefinitionRevision,
         members: impl IntoIterator<Item = OntologyClientMemberRef>,
     ) -> OntologyClientSelection {
+        let members: BTreeSet<_> = members.into_iter().collect();
+        let action_type_versions = members
+            .iter()
+            .filter(|member| member.member_kind == "action_type")
+            .map(|member| (member.member_id.clone(), "1".to_string()))
+            .collect();
         OntologyClientSelection {
             namespace: "demo".into(),
             revision_digest_pin: revision.revision_digest.clone(),
-            members: members.into_iter().collect(),
+            members,
             max_scope: None,
+            action_type_versions,
         }
+    }
+
+    /// #3576: the Action Type version is an additive v1 field. A selection
+    /// without Action Types must keep the exact package it generated before
+    /// the field existed; these digests were generated by the earlier
+    /// generator and cover each source byte and the scope.
+    #[test]
+    fn action_free_selection_keeps_its_earlier_v1_package() {
+        let (revision, members) = fixture_catalog();
+        let selection = selected(
+            &revision,
+            [
+                OntologyClientMemberRef::new("object_type", "Ticket"),
+                OntologyClientMemberRef::new("link_type", "AssignedTo"),
+                OntologyClientMemberRef::new("function", "CountOpen"),
+            ],
+        );
+        let none = &[];
+        let digests = [
+            generate_ontology_typescript_client(&revision, &members, none, &selection)
+                .unwrap()
+                .package_digest,
+            generate_ontology_typescript_http_client(&revision, &members, none, &selection)
+                .unwrap()
+                .package_digest,
+            generate_ontology_python_client(&revision, &members, none, &selection)
+                .unwrap()
+                .package_digest,
+            generate_ontology_python_http_client(&revision, &members, none, &selection)
+                .unwrap()
+                .package_digest,
+        ];
+        assert_eq!(
+            digests,
+            [
+                "sha256:42a009f5fe760155f58d3ad377cac11069bdbbb749db099be58f94ca21603f76",
+                "sha256:83de7fe4a44ae77a2b31670b97dc09eeec6318e1ac81d9c6bb7d8fc11c5cee1a",
+                "sha256:a8b9cfc8bc6378ceeac0e63a951d59899cbd73d701e973d230f0a51d906cc411",
+                "sha256:280aacd6928103b3e1c5f5e38e23c53acd6eddac0e37d05ffb96bde88ce21a23",
+            ]
+        );
+    }
+
+    /// #3576: a selected Action Type generates only with a version the
+    /// registry holds enabled in the namespace, and the scope carries it.
+    #[test]
+    fn action_type_version_is_required_and_registered() {
+        let (revision, members) = fixture_catalog();
+        let assign = || {
+            selected(
+                &revision,
+                [OntologyClientMemberRef::new("action_type", "Assign")],
+            )
+        };
+        let generate = |action_types: &[GovernedActionType],
+                        selection: &OntologyClientSelection| {
+            generate_ontology_typescript_client(&revision, &members, action_types, selection)
+                .map(|generated| generated.scope.action_type_versions)
+        };
+
+        assert_eq!(
+            generate(&registered(), &assign()).unwrap(),
+            BTreeMap::from([("Assign".to_string(), "1".to_string())])
+        );
+
+        let mut missing = assign();
+        missing.action_type_versions.clear();
+        assert_eq!(
+            generate(&registered(), &missing),
+            Err(OntologyCodegenError::InvalidContext("action_type version"))
+        );
+
+        let mut unselected = selected(
+            &revision,
+            [OntologyClientMemberRef::new("object_type", "Ticket")],
+        );
+        unselected
+            .action_type_versions
+            .insert("Assign".into(), "1".into());
+        assert_eq!(
+            generate(&registered(), &unselected),
+            Err(OntologyCodegenError::InvalidContext("action_type version"))
+        );
+
+        let mut unregistered = assign();
+        unregistered
+            .action_type_versions
+            .insert("Assign".into(), "2".into());
+        assert_eq!(
+            generate(&registered(), &unregistered),
+            Err(OntologyCodegenError::UnknownMember)
+        );
+
+        let mut disabled = registered();
+        disabled[0].enabled = false;
+        assert_eq!(
+            generate(&disabled, &assign()),
+            Err(OntologyCodegenError::UnknownMember)
+        );
+
+        let mut elsewhere = registered();
+        elsewhere[0].namespace = "other".into();
+        assert_eq!(
+            generate(&elsewhere, &assign()),
+            Err(OntologyCodegenError::UnknownMember)
+        );
     }
 
     /// A definition with a series property used to fail generation as an
@@ -1676,7 +1991,8 @@ mod tests {
             ],
         );
         let generated =
-            generate_ontology_typescript_client(&revision, &members, &selection).unwrap();
+            generate_ontology_typescript_client(&revision, &members, &registered(), &selection)
+                .unwrap();
         verify_ontology_client_package(&generated, &generated.package_digest).unwrap();
         assert!(scope_allows(&generated.scope, "object_type", "Ticket"));
         assert!(!scope_allows(&generated.scope, "object_type", "Hidden"));
@@ -1688,6 +2004,9 @@ mod tests {
 
         let golden = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/ontology_codegen/scoped_client.v1.ts");
+        if std::env::var_os("ONTOLOGY_CODEGEN_UPDATE").is_some() {
+            std::fs::write(&golden, &generated.typescript).unwrap();
+        }
         let expected = std::fs::read_to_string(&golden).expect("golden typescript fixture");
         assert_eq!(
             generated.typescript, expected,
@@ -1708,8 +2027,11 @@ mod tests {
             ],
         );
         let typescript =
-            generate_ontology_typescript_client(&revision, &members, &selection).unwrap();
-        let python = generate_ontology_python_client(&revision, &members, &selection).unwrap();
+            generate_ontology_typescript_client(&revision, &members, &registered(), &selection)
+                .unwrap();
+        let python =
+            generate_ontology_python_client(&revision, &members, &registered(), &selection)
+                .unwrap();
         verify_ontology_python_client_package(&python, &python.package_digest).unwrap();
         assert_eq!(python.scope, typescript.scope);
         assert!(scope_allows(&python.scope, "object_type", "Ticket"));
@@ -1722,6 +2044,9 @@ mod tests {
 
         let golden = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/ontology_codegen/scoped_client.v1.py");
+        if std::env::var_os("ONTOLOGY_CODEGEN_UPDATE").is_some() {
+            std::fs::write(&golden, &python.python).unwrap();
+        }
         let expected = std::fs::read_to_string(&golden).expect("golden python fixture");
         assert_eq!(
             python.python, expected,
@@ -1744,12 +2069,21 @@ mod tests {
             ],
         );
         let native_ts =
-            generate_ontology_typescript_client(&revision, &members, &selection).unwrap();
-        let http_ts =
-            generate_ontology_typescript_http_client(&revision, &members, &selection).unwrap();
-        let native_py = generate_ontology_python_client(&revision, &members, &selection).unwrap();
+            generate_ontology_typescript_client(&revision, &members, &registered(), &selection)
+                .unwrap();
+        let http_ts = generate_ontology_typescript_http_client(
+            &revision,
+            &members,
+            &registered(),
+            &selection,
+        )
+        .unwrap();
+        let native_py =
+            generate_ontology_python_client(&revision, &members, &registered(), &selection)
+                .unwrap();
         let http_py =
-            generate_ontology_python_http_client(&revision, &members, &selection).unwrap();
+            generate_ontology_python_http_client(&revision, &members, &registered(), &selection)
+                .unwrap();
         verify_ontology_client_package(&http_ts, &http_ts.package_digest).unwrap();
         verify_ontology_python_client_package(&http_py, &http_py.package_digest).unwrap();
         assert_eq!(http_ts.scope, native_ts.scope);
@@ -1831,7 +2165,8 @@ mod tests {
             ],
         );
         let generated =
-            generate_ontology_python_http_client(&revision, &members, &selection).unwrap();
+            generate_ontology_python_http_client(&revision, &members, &registered(), &selection)
+                .unwrap();
         let dir = tempfile::TempDir::new().unwrap();
         std::fs::write(
             dir.path().join("sekai_http.py"),
@@ -1909,7 +2244,9 @@ if descriptor["traversal"]["relation"] != "AssignedTo":
     raise SystemExit(descriptor["traversal"])
 if not submit["path"].endswith("/sekai.SekaiService/SubmitActionInstance"):
     raise SystemExit(submit["path"])
-if submit["body"]["typeId"] != "Assign":
+if submit["body"]["typeId"] != "Assign" or submit["body"]["version"] != "1":
+    raise SystemExit(submit["body"])
+if submit["body"]["idempotencyKey"] != "op-submit":
     raise SystemExit(submit["body"])
 if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
     raise SystemExit(submit["body"]["parametersJson"])
@@ -1944,8 +2281,10 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
             [OntologyClientMemberRef::new("object_type", "Missing")],
         );
         let ts_err =
-            generate_ontology_typescript_client(&revision, &members, &missing).unwrap_err();
-        let py_err = generate_ontology_python_client(&revision, &members, &missing).unwrap_err();
+            generate_ontology_typescript_client(&revision, &members, &registered(), &missing)
+                .unwrap_err();
+        let py_err = generate_ontology_python_client(&revision, &members, &registered(), &missing)
+            .unwrap_err();
         assert!(matches!(ts_err, OntologyCodegenError::UnknownMember));
         assert!(matches!(py_err, OntologyCodegenError::UnknownMember));
         assert_eq!(ts_err.to_string(), py_err.to_string());
@@ -2015,11 +2354,11 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         selection.revision_digest_pin =
             "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into();
         assert!(matches!(
-            generate_ontology_typescript_client(&revision, &members, &selection),
+            generate_ontology_typescript_client(&revision, &members, &registered(), &selection),
             Err(OntologyCodegenError::RevisionPinMismatch)
         ));
         assert!(matches!(
-            generate_ontology_python_client(&revision, &members, &selection),
+            generate_ontology_python_client(&revision, &members, &registered(), &selection),
             Err(OntologyCodegenError::RevisionPinMismatch)
         ));
         assert!(matches!(
@@ -2029,6 +2368,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
                     namespace: "demo".into(),
                     revision_digest: revision.revision_digest,
                     selected_members: BTreeSet::new(),
+                    action_type_versions: BTreeMap::new(),
                 },
                 "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
             ),
@@ -2044,10 +2384,19 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
             [OntologyClientMemberRef::new("object_type", "Missing")],
         );
         for err in [
-            generate_ontology_typescript_client(&revision, &members, &selection).unwrap_err(),
-            generate_ontology_python_client(&revision, &members, &selection).unwrap_err(),
-            generate_ontology_typescript_http_client(&revision, &members, &selection).unwrap_err(),
-            generate_ontology_python_http_client(&revision, &members, &selection).unwrap_err(),
+            generate_ontology_typescript_client(&revision, &members, &registered(), &selection)
+                .unwrap_err(),
+            generate_ontology_python_client(&revision, &members, &registered(), &selection)
+                .unwrap_err(),
+            generate_ontology_typescript_http_client(
+                &revision,
+                &members,
+                &registered(),
+                &selection,
+            )
+            .unwrap_err(),
+            generate_ontology_python_http_client(&revision, &members, &registered(), &selection)
+                .unwrap_err(),
         ] {
             assert!(matches!(err, OntologyCodegenError::UnknownMember));
             let message = err.to_string();
@@ -2071,8 +2420,12 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
             "object_type",
             "Ticket",
         )]));
-        let err = generate_ontology_typescript_client(&revision, &members, &selection).unwrap_err();
-        let py_err = generate_ontology_python_client(&revision, &members, &selection).unwrap_err();
+        let err =
+            generate_ontology_typescript_client(&revision, &members, &registered(), &selection)
+                .unwrap_err();
+        let py_err =
+            generate_ontology_python_client(&revision, &members, &registered(), &selection)
+                .unwrap_err();
         assert!(matches!(err, OntologyCodegenError::ExcessiveScope));
         assert!(matches!(py_err, OntologyCodegenError::ExcessiveScope));
         assert_eq!(err.to_string(), py_err.to_string());
@@ -2089,11 +2442,11 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
             [OntologyClientMemberRef::new("object_type", "Ticket")],
         );
         assert!(matches!(
-            generate_ontology_typescript_client(&revision, &members, &selection),
+            generate_ontology_typescript_client(&revision, &members, &registered(), &selection),
             Err(OntologyCodegenError::UnpublishedRevision)
         ));
         assert!(matches!(
-            generate_ontology_python_client(&revision, &members, &selection),
+            generate_ontology_python_client(&revision, &members, &registered(), &selection),
             Err(OntologyCodegenError::UnpublishedRevision)
         ));
     }
@@ -2104,6 +2457,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         let mut generated = generate_ontology_typescript_client(
             &revision,
             &members,
+            &registered(),
             &selected(
                 &revision,
                 [OntologyClientMemberRef::new("object_type", "Ticket")],
@@ -2127,6 +2481,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         let mut python = generate_ontology_python_client(
             &revision,
             &members,
+            &registered(),
             &selected(
                 &revision,
                 [OntologyClientMemberRef::new("object_type", "Ticket")],
@@ -2152,11 +2507,11 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         let (revision, members) = fixture_catalog();
         let selection = selected(&revision, []);
         assert!(matches!(
-            generate_ontology_typescript_client(&revision, &members, &selection),
+            generate_ontology_typescript_client(&revision, &members, &registered(), &selection),
             Err(OntologyCodegenError::EmptySelection)
         ));
         assert!(matches!(
-            generate_ontology_python_client(&revision, &members, &selection),
+            generate_ontology_python_client(&revision, &members, &registered(), &selection),
             Err(OntologyCodegenError::EmptySelection)
         ));
     }
@@ -2171,6 +2526,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         let generated = generate_ontology_typescript_client(
             &revision,
             &selected_only,
+            &registered(),
             &selected(
                 &revision,
                 [OntologyClientMemberRef::new("object_type", "Ticket")],
@@ -2182,6 +2538,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         let python = generate_ontology_python_client(
             &revision,
             &selected_only,
+            &registered(),
             &selected(
                 &revision,
                 [OntologyClientMemberRef::new("object_type", "Ticket")],
@@ -2202,6 +2559,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         let generated = generate_ontology_typescript_client(
             &revision,
             &members,
+            &registered(),
             &selected(
                 &revision,
                 [OntologyClientMemberRef::new("object_type", "Ticket")],
@@ -2213,6 +2571,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         let python = generate_ontology_python_client(
             &revision,
             &members,
+            &registered(),
             &selected(
                 &revision,
                 [OntologyClientMemberRef::new("object_type", "Ticket")],
@@ -2233,6 +2592,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         let generated = generate_ontology_typescript_client(
             &revision,
             &members,
+            &registered(),
             &selected(
                 &revision,
                 [OntologyClientMemberRef::new("object_type", "Ticket")],
@@ -2246,6 +2606,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         let python = generate_ontology_python_client(
             &revision,
             &members,
+            &registered(),
             &selected(
                 &revision,
                 [OntologyClientMemberRef::new("object_type", "Ticket")],
@@ -2268,6 +2629,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         let python = generate_ontology_python_client(
             &revision,
             &members,
+            &registered(),
             &selected(
                 &revision,
                 [OntologyClientMemberRef::new("object_type", "123Ticket")],
@@ -2293,6 +2655,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         let python = generate_ontology_python_client(
             &revision,
             &members,
+            &registered(),
             &selected(
                 &revision,
                 [OntologyClientMemberRef::new("object_type", "Ticket")],
@@ -2316,6 +2679,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         let python = generate_ontology_python_client(
             &revision,
             &members,
+            &registered(),
             &selected(
                 &revision,
                 [OntologyClientMemberRef::new("object_type", "None")],
@@ -2342,6 +2706,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
             generate_ontology_python_client(
                 &revision,
                 &members,
+                &registered(),
                 &selected(
                     &revision,
                     [OntologyClientMemberRef::new("object_type", "TypedDict")]
@@ -2358,6 +2723,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
             generate_ontology_python_client(
                 &revision,
                 &members,
+                &registered(),
                 &selected(
                     &revision,
                     [OntologyClientMemberRef::new("object_type", "ValueError")]
@@ -2377,6 +2743,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         let python = generate_ontology_python_client(
             &revision,
             &members,
+            &registered(),
             &selected(
                 &revision,
                 [OntologyClientMemberRef::new("object_type", "Ticket")],
@@ -2398,6 +2765,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
         let python = generate_ontology_python_client(
             &revision,
             &members,
+            &registered(),
             &selected(
                 &revision,
                 [OntologyClientMemberRef::new("object_type", "if")],
@@ -2423,12 +2791,12 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
             [OntologyClientMemberRef::new("object_type", "Café")],
         );
         assert!(matches!(
-            generate_ontology_typescript_client(&revision, &members, &selection),
+            generate_ontology_typescript_client(&revision, &members, &registered(), &selection),
             Err(OntologyCodegenError::InvalidContext(_))
                 | Err(OntologyCodegenError::UnsupportedProtocol)
         ));
         assert!(matches!(
-            generate_ontology_python_client(&revision, &members, &selection),
+            generate_ontology_python_client(&revision, &members, &registered(), &selection),
             Err(OntologyCodegenError::InvalidContext(_))
                 | Err(OntologyCodegenError::UnsupportedProtocol)
         ));
@@ -2449,11 +2817,11 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
             )],
         );
         assert!(matches!(
-            generate_ontology_typescript_client(&revision, &members, &selection),
+            generate_ontology_typescript_client(&revision, &members, &registered(), &selection),
             Err(OntologyCodegenError::InvalidDefinition)
         ));
         assert!(matches!(
-            generate_ontology_python_client(&revision, &members, &selection),
+            generate_ontology_python_client(&revision, &members, &registered(), &selection),
             Err(OntologyCodegenError::InvalidDefinition)
         ));
         let (revision, members) = published(&[member(
@@ -2465,6 +2833,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
             generate_ontology_python_client(
                 &revision,
                 &members,
+                &registered(),
                 &selected(
                     &revision,
                     [OntologyClientMemberRef::new(
@@ -2489,6 +2858,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
             generate_ontology_typescript_client(
                 &revision,
                 &members,
+                &registered(),
                 &selected(
                     &revision,
                     [OntologyClientMemberRef::new("control", "retention")]
@@ -2500,6 +2870,7 @@ if json.loads(submit["body"]["parametersJson"]) != {"assignee": "ada"}:
             generate_ontology_python_client(
                 &revision,
                 &members,
+                &registered(),
                 &selected(
                     &revision,
                     [OntologyClientMemberRef::new("control", "retention")]
