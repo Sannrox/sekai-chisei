@@ -297,6 +297,35 @@ impl RuntimeDb {
         }
     }
 
+    /// See [`crate::db::sekai::SekaiDb::refuse_due_owned_in_process_transform`].
+    pub fn refuse_due_owned_in_process_transform(
+        &self,
+        namespace: &str,
+        transform_id: &str,
+        now_ms: i64,
+        expected_tenant_id: &str,
+        refusal: &crate::enterprise::IsolatedProcessRefusal,
+    ) -> Result<Option<crate::sekai::governed_transform::TransformRun>, String> {
+        match self {
+            Self::Sqlite(db) => db.refuse_due_owned_in_process_transform(
+                namespace,
+                transform_id,
+                now_ms,
+                expected_tenant_id,
+                refusal,
+            ),
+            Self::Postgres(db) => crate::db::postgres::off_runtime(|| {
+                db.refuse_due_owned_in_process_transform(
+                    namespace,
+                    transform_id,
+                    now_ms,
+                    expected_tenant_id,
+                    refusal,
+                )
+            }),
+        }
+    }
+
     pub fn get_transform_output_state(
         &self,
         namespace: &str,

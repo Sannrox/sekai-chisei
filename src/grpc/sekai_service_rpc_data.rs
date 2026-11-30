@@ -2610,9 +2610,18 @@ pub(super) async fn put_governed_transform(
             &transform.namespace,
             true,
         )?;
-        if transform.schedule.is_some() || transform.trigger.is_some() {
+        // A schedule or trigger runs later as this caller (#3580), checked
+        // then without a session, so only a context the run can stand for
+        // may arrange it: the caller's own tenant, no space, no delegation.
+        if (transform.schedule.is_some() || transform.trigger.is_some())
+            && tenant_context.as_ref().is_some_and(|context| {
+                context.guest_home_tenant().is_some()
+                    || context.space.is_some()
+                    || context.act.is_some()
+            })
+        {
             return Err(Status::permission_denied(
-                "scoped put cannot schedule or trigger execution",
+                "only a member session of the owning tenant can schedule or trigger execution",
             ));
         }
         authorize_transform_dataset_reads(
@@ -2630,21 +2639,19 @@ pub(super) async fn put_governed_transform(
     super::model_version_rpc::authorize_model_inputs(service, &principals, &transform)?;
     // Object-set inputs are read as the caller, now to refuse a set they may
     // not read, and on every run as the principal recorded here (ADR 0140).
-    let object_set_reader = if transform.object_set_inputs().is_empty() {
-        None
-    } else {
+    // A scoped put that schedules or triggers runs records the caller too:
+    // those runs run as it and check its access first (#3580). A republish
+    // replaces the record, so the last editor is in charge.
+    if !transform.object_set_inputs().is_empty() {
         service.evaluate_object_set_inputs(&transform, &principals, tenant_context.as_ref())?;
-        Some(principals.first().cloned().unwrap_or_default())
-    };
+    }
+    let runs_as = !transform.object_set_inputs().is_empty()
+        || (scoped_put && (transform.schedule.is_some() || transform.trigger.is_some()));
+    let run_as = runs_as.then(|| principals.first().cloned().unwrap_or_default());
     service
         .db
         .runtime()
-        .put_governed_transform_read_as(
-            &transform,
-            now_millis(),
-            owner_tenant,
-            object_set_reader.as_deref(),
-        )
+        .put_governed_transform_read_as(&transform, now_millis(), owner_tenant, run_as.as_deref())
         .map_err(Status::internal)?;
     Ok(Response::new(PutGovernedTransformResponse {
         transform: Some(to_proto_transform(&transform)),
@@ -3766,9 +3773,14 @@ pub(super) async fn claim_transform_work(
                 };
                 // A terminal refusal ends the run before any admission (#1701):
                 // the extension's, else a budget the run could never fit (#3044).
+                // A scheduled or triggered run is refused, too, when the
+                // principal it runs as lost what publishing it needed (#3580).
                 let refusal = match extension_refusal(service, owner.as_ref(), &work) {
                     Some(refusal) => Some(refusal),
-                    None => tenant_budget_refusal(&quota, owner.as_ref(), &work)?,
+                    None => match scheduled_run_as_refusal(service, &work, &transform)? {
+                        Some(refusal) => Some(refusal),
+                        None => tenant_budget_refusal(&quota, owner.as_ref(), &work)?,
+                    },
                 };
                 if let Some(refusal) = refusal {
                     refuse_claimed_run(service, quota.clone(), &work, &refusal, targeted)?;
@@ -4067,6 +4079,35 @@ pub(super) async fn claim_transform_work(
 /// Ends a claimed run for good with `refusal` and releases what its quota
 /// hold still owns. A targeted claim reports the refusal; an untargeted one
 /// returns `Ok` so the caller moves on to the next run.
+/// [`run_as_refusal`] for a claimed isolated-process run that a schedule or
+/// trigger admitted; a manual run is checked by whoever started it.
+fn scheduled_run_as_refusal(
+    service: &SekaiServiceImpl,
+    work: &crate::sekai::governed_transform::TransformWork,
+    transform: &crate::sekai::governed_transform::GovernedTransform,
+) -> Result<Option<crate::enterprise::IsolatedProcessRefusal>, Status> {
+    use crate::sekai::governed_transform::{
+        TRANSFORM_TRIGGER_SCHEDULE, TRANSFORM_TRIGGER_SOURCE_BATCH, TRANSFORM_TRIGGER_UPSTREAM,
+    };
+    let cause = service
+        .db
+        .runtime()
+        .get_governed_transform_run(&work.run_id)
+        .map_err(Status::internal)?
+        .map(|run| run.trigger_cause)
+        .unwrap_or_default();
+    if ![
+        TRANSFORM_TRIGGER_SCHEDULE,
+        TRANSFORM_TRIGGER_UPSTREAM,
+        TRANSFORM_TRIGGER_SOURCE_BATCH,
+    ]
+    .contains(&cause.as_str())
+    {
+        return Ok(None);
+    }
+    run_as_refusal(service, transform, &work.tenant_id)
+}
+
 fn refuse_claimed_run(
     service: &SekaiServiceImpl,
     quota: std::sync::Arc<crate::db::runtime_db::RuntimeDb>,
@@ -5890,6 +5931,123 @@ pub(super) async fn tick_governed_transforms(
     Ok(Response::new(TickGovernedTransformsResponse { runs }))
 }
 
+/// Code of a scheduled or triggered run refused because the principal it
+/// runs as no longer holds what publishing it needed (#3580). Its `reason`
+/// detail names the failed check.
+const RUN_AS_REFUSED: &str = "run_as_refused";
+
+/// The principal scheduled and triggered runs of `transform` run as: the
+/// one recorded by its put (ADR 0140, #3580), or `None`, in which case they
+/// run as they always have.
+fn run_as_principal(
+    runtime: &crate::db::runtime_db::RuntimeDb,
+    transform: &crate::sekai::governed_transform::GovernedTransform,
+) -> Result<Option<(String, String)>, Status> {
+    runtime
+        .transform_reader(&transform.namespace, &transform.transform_id)
+        .map_err(Status::internal)
+}
+
+/// Checks, at run time and from live facts, that the principal a scheduled
+/// or triggered run of `transform` runs as still holds what a scoped put of
+/// it needed (#3580): membership of tenant `tenant_id` and namespace write
+/// through the identity extension, the tenant's namespace write, and read of
+/// every input and the output. `None` admits the run, also when no principal
+/// is recorded. Every failure, an unavailable extension included, refuses
+/// the run; only a store failure is an error, which fails the tick visibly.
+fn run_as_refusal(
+    service: &SekaiServiceImpl,
+    transform: &crate::sekai::governed_transform::GovernedTransform,
+    tenant_id: &str,
+) -> Result<Option<crate::enterprise::IsolatedProcessRefusal>, Status> {
+    use crate::enterprise::DelegatorApplyRefusal;
+    let runtime = service.db.runtime();
+    let Some((principal, digest)) = run_as_principal(runtime, transform)? else {
+        return Ok(None);
+    };
+    let refusal = |reason: &str| {
+        Some(crate::enterprise::IsolatedProcessRefusal {
+            code: RUN_AS_REFUSED.into(),
+            details: [("reason".to_string(), reason.to_string())].into(),
+        })
+    };
+    // The record names the definition it was put with; one without a tenant
+    // cannot be checked against one.
+    if digest != transform.definition_digest || tenant_id.trim().is_empty() {
+        return Ok(refusal("stale"));
+    }
+    let Ok(state) = crate::sekai::delegating_principal::current_delegating_principal_state(
+        runtime,
+        &principal,
+        &transform.namespace,
+        crate::enterprise::NamespaceAction::Write,
+    ) else {
+        return Ok(refusal("unverified"));
+    };
+    if let Err(refused) =
+        crate::enterprise::revalidate_delegating_principal(Some(&principal), state)
+    {
+        return Ok(refusal(match refused {
+            DelegatorApplyRefusal::Disabled => "disabled",
+            DelegatorApplyRefusal::NotMember => "not_member",
+            _ => "grant_missing",
+        }));
+    }
+    // The put-time checks, with the recorded principal standing in for the
+    // session it no longer has.
+    let mut context = crate::enterprise::AuthenticatedContext::machine(
+        crate::enterprise::AuthenticatedPrincipal {
+            subject: principal.clone(),
+            credential_id: format!("run-as:{tenant_id}:{principal}"),
+        },
+    );
+    context.tenant = Some(crate::enterprise::TenantContext {
+        tenant_id: tenant_id.into(),
+        subject: principal.clone(),
+    });
+    let principals = [principal];
+    let checked = |result: Result<(), Status>, reason: &str| match result {
+        Ok(()) => Ok(None),
+        Err(status) if status.code() == tonic::Code::Internal => Err(status),
+        Err(_) => Ok(refusal(reason)),
+    };
+    let namespace =
+        enforce_namespace_tenant_context(runtime, Some(&context), &transform.namespace, true)
+            .and_then(|()| check_team_namespace(runtime, &principals, &transform.namespace, true));
+    if let Some(refused) = checked(namespace, "namespace_denied")? {
+        return Ok(Some(refused));
+    }
+    let reads = authorize_transform_dataset_reads(service, &principals, Some(&context), transform)
+        .and_then(|()| {
+            super::model_version_rpc::authorize_model_inputs(service, &principals, transform)
+        });
+    checked(reads, "dataset_unreadable")
+}
+
+/// Records the refusal of a due owned in-process run and adds the refused
+/// run to `runs`, unless another plane already ran or refused it.
+fn refuse_due_run(
+    runtime: &crate::db::runtime_db::RuntimeDb,
+    item: &crate::sekai::governed_transform::DueOwnedInProcessTransform,
+    now_ms: i64,
+    refusal: &crate::enterprise::IsolatedProcessRefusal,
+    runs: &mut Vec<crate::sekai::governed_transform::TransformRun>,
+) -> Result<(), Status> {
+    if let Some(run) = runtime
+        .refuse_due_owned_in_process_transform(
+            &item.namespace,
+            &item.transform_id,
+            now_ms,
+            &item.tenant_id,
+            refusal,
+        )
+        .map_err(Status::internal)?
+    {
+        runs.push(run);
+    }
+    Ok(())
+}
+
 /// One pass of the schedule graph at `now_ms`, acting as `actor`: due
 /// transform runs, export schedules, agent wakes, the scratch sweep,
 /// quota releases, pending usage, and the health, Source and scheduled
@@ -5973,8 +6131,19 @@ pub(crate) async fn run_schedule_tick(
         .list_due_owned_in_process_transforms(now_ms)
         .map_err(Status::internal)?
     {
+        let Some(transform) = runtime
+            .get_governed_transform(&item.namespace, &item.transform_id)
+            .map_err(Status::internal)?
+        else {
+            continue;
+        };
+        let runs_as = run_as_principal(runtime, &transform)?.is_some();
+        if let Some(refusal) = run_as_refusal(service, &transform, &item.tenant_id)? {
+            refuse_due_run(runtime, &item, now_ms, &refusal, &mut runs)?;
+            continue;
+        }
         let owner = crate::provider_credentials::tenant_context(&item.tenant_id, "local");
-        let held = match admit_tenant_transform(
+        let admission = tenant_transform_admission(
             quota.as_ref(),
             &gate,
             Some(&owner),
@@ -5983,11 +6152,28 @@ pub(crate) async fn run_schedule_tick(
                 "transform-tick:{}:{}:{}:{}",
                 item.namespace, item.transform_id, item.cause, item.cause_ref
             ),
+            0,
             false,
-        ) {
+        )?;
+        let held = match admission {
             Ok(held) => held,
-            Err(status) if status.code() == tonic::Code::ResourceExhausted => continue,
-            Err(status) => return Err(status),
+            // A run that runs as its publisher is refused, visibly, on a
+            // spent budget, as an interactive run is (#3580). A full
+            // concurrency limit, and any other owned run, waits for a later
+            // tick.
+            Err(error) => {
+                match crate::composition::transform_run_admission::refusal_budget_exhausted(&error)
+                {
+                    Some(refusal) if runs_as => {
+                        refuse_due_run(runtime, &item, now_ms, &refusal, &mut runs)?;
+                        continue;
+                    }
+                    _ => match map_quota_error(error) {
+                        status if status.code() == tonic::Code::ResourceExhausted => continue,
+                        status => return Err(status),
+                    },
+                }
+            }
         };
         match runtime.commit_due_owned_in_process_transform(
             &item.namespace,

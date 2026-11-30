@@ -201,4 +201,5 @@ Routine implementation detail stays in its Issue and pull request.
 - [ADR 0173: Interactive agent turns act as the requesting member](0173-interactive-agent-turns-act-as-the-requesting-member.md)
 - [ADR 0174: The object log serves object-set reads, and the relational projection is removed after a fallback window](0174-object-log-serves-object-set-reads.md)
 - [ADR 0175: The plane stores connector credentials sealed to the runtime fleet key](0175-plane-stores-sealed-connector-credentials.md)
+- [ADR 0176: Tenant-published schedules and triggers run as their publisher](0176-tenant-schedules-run-as-their-publisher.md)
 <!-- adr-index:end -->

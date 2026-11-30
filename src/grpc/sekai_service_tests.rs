@@ -21102,7 +21102,8 @@ async fn scoped_put_governed_transform_requires_namespace_write_and_readable_dat
         .await
         .unwrap_err();
     assert_eq!(hidden.code(), tonic::Code::PermissionDenied);
-    let scheduled = client
+    // A schedule runs later as the publisher (#3580), so the put records it.
+    client
         .put_governed_transform(scoped(
             &authority,
             &["sekai.read", "sekai.write"],
@@ -21115,14 +21116,7 @@ async fn scoped_put_governed_transform_requires_namespace_write_and_readable_dat
             },
         ))
         .await
-        .unwrap_err();
-    assert_eq!(
-        (scheduled.code(), scheduled.message()),
-        (
-            tonic::Code::PermissionDenied,
-            "scoped put cannot schedule or trigger execution"
-        )
-    );
+        .unwrap();
     stop.send(()).unwrap();
     server.await.unwrap();
 }
@@ -40357,6 +40351,7 @@ mod export_delivery_source_tests;
 
 #[path = "dataset_rollback_rpc_tests.rs"]
 mod dataset_rollback_rpc_tests;
+
 #[path = "governed_document_rpc_tests.rs"]
 mod governed_document_rpc_tests;
 #[path = "media_upload_rpc_tests.rs"]
@@ -40367,6 +40362,8 @@ mod model_stage_rpc_tests;
 mod model_version_rpc_tests;
 #[path = "namespace_package_rpc_tests.rs"]
 mod namespace_package_rpc_tests;
+#[path = "scheduled_run_as_tests.rs"]
+mod scheduled_run_as_tests;
 
 #[path = "object_type_index_rpc_tests.rs"]
 mod object_type_index_rpc_tests;
