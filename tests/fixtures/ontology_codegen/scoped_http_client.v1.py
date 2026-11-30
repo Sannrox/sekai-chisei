@@ -192,7 +192,9 @@ class ScopedOntologyClient:
             {
                 "namespace": GENERATED_NAMESPACE,
                 "typeId": "Assign",
+                "version": "1",
                 "parametersJson": json.dumps(call["input"]),
+                "idempotencyKey": operation_id,
                 "requestId": operation_id,
                 "ontologyDigest": GENERATED_REVISION_DIGEST,
             },

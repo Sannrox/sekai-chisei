@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import NotRequired, TypedDict
 
 GENERATED_CONTRACT_VERSION = "sekai.ontology-client/v1"
@@ -93,3 +94,18 @@ class ScopedOntologyClient:
 
     def ticket(self, operation_id: str, input: Ticket) -> OntologyInvocation:
         return invoke("object_type", "Ticket", operation_id, input)
+
+    def submit_assign(self, parameters: Assign, operation_id: str) -> dict[str, dict[str, str]]:
+        call = invoke("action_type", "Assign", operation_id, parameters)
+        return {
+            "request": {
+                "namespace": GENERATED_NAMESPACE,
+                "type_id": "Assign",
+                "version": "1",
+                "parameters_json": json.dumps(call["input"]),
+                "idempotency_key": operation_id,
+                "request_id": operation_id,
+                "ontology_digest": GENERATED_REVISION_DIGEST,
+            },
+            "metadata": native_metadata(call),
+        }

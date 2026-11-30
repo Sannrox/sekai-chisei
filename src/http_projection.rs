@@ -2048,6 +2048,133 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{payload}");
     }
 
+    /// #3576: a generated ontology client's submit is admitted end to end by
+    /// the authenticated plane, and a submit without a version is still
+    /// refused. Regression: generated submits sent no version (nor an
+    /// idempotency key), so every one was refused.
+    #[tokio::test]
+    async fn generated_ontology_client_submit_is_admitted() {
+        use crate::ontology_codegen::{
+            OntologyClientMemberRef, OntologyClientSelection, generate_ontology_python_http_client,
+        };
+        use crate::sekai::definition_branch::{
+            DefinitionMemberInput, DefinitionRevisionMember, prepare_revision,
+        };
+        use crate::sekai::governed_action_type::GovernedActionType;
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let mut catalog = None;
+        let (sekai, chisei, interceptor, token) = token_world_seeded(|db| {
+            let member = DefinitionMemberInput {
+                member_kind: "action_type".into(),
+                member_id: "Approve".into(),
+                definition_json: r#"{"properties":{"note":{"type":"string"}},"required":["note"]}"#
+                    .into(),
+                member_digest: String::new(),
+            }
+            .prepare("acme")
+            .unwrap();
+            let revision = prepare_revision(
+                "acme",
+                "",
+                [DefinitionRevisionMember {
+                    member_kind: member.member_kind.clone(),
+                    member_id: member.member_id.clone(),
+                    member_digest: member.member_digest.clone(),
+                }],
+                true,
+                "root",
+                1,
+            )
+            .unwrap();
+            db.seed_published_definition_revision(&revision, std::slice::from_ref(&member))
+                .unwrap();
+            db.put_governed_action_type(
+                GovernedActionType {
+                    namespace: "acme".into(),
+                    type_id: "Approve".into(),
+                    version: "1".into(),
+                    parameter_schema_json: r#"{"type":"object","properties":{"note":{"type":"string"}},"required":["note"],"additionalProperties":false}"#.into(),
+                    allowed_effect_kinds: vec!["runtime_dispatch".into()],
+                    enabled: true,
+                    ..Default::default()
+                },
+                "root",
+                1,
+            )
+            .unwrap();
+            let action_types = db.list_governed_action_types("acme", None, true).unwrap();
+            catalog = Some((revision, member, action_types));
+        });
+        let (revision, member, action_types) = catalog.unwrap();
+        let selection = OntologyClientSelection {
+            namespace: "acme".into(),
+            revision_digest_pin: revision.revision_digest.clone(),
+            members: BTreeSet::from([OntologyClientMemberRef::new("action_type", "Approve")]),
+            max_scope: None,
+            action_type_versions: BTreeMap::from([("Approve".into(), "1".into())]),
+        };
+        let generated =
+            generate_ontology_python_http_client(&revision, &[member], &action_types, &selection)
+                .unwrap();
+
+        let app = router_for(sekai, chisei, interceptor);
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        let served = app.clone();
+        tokio::spawn(async move { axum::serve(listener, served).await });
+
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::write(
+            dir.path().join("sekai_http.py"),
+            crate::http_codegen::generate_python_client(),
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("client.py"), &generated.python).unwrap();
+        std::fs::write(
+            dir.path().join("probe.py"),
+            "import json, sys\nfrom client import ScopedOntologyClient\nclient = ScopedOntologyClient(sys.argv[1], sys.argv[2])\nprint(json.dumps(client.submit_approve({\"note\": \"ship\"}, \"op-generated\")))\n",
+        )
+        .unwrap();
+        let authorization = format!("Bearer {token}");
+        let cwd = dir.path().to_path_buf();
+        let ran = tokio::task::spawn_blocking(move || {
+            std::process::Command::new("python3")
+                .args(["probe.py", &base_url, &authorization])
+                .current_dir(cwd)
+                .output()
+        })
+        .await
+        .unwrap();
+        // Like the other generated-client probes, skip where python3 is absent.
+        if let Ok(ran) = ran {
+            assert!(
+                ran.status.success(),
+                "generated client submit failed: {}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+            let response: Value = serde_json::from_slice(&ran.stdout).unwrap();
+            assert_eq!(response["instance"]["status"], "admitted", "{response}");
+            assert_eq!(response["instance"]["version"], "1", "{response}");
+        }
+
+        let (status, payload) = http_json(
+            app,
+            "/sekai.SekaiService/SubmitActionInstance",
+            Some(&token),
+            json!({
+                "namespace": "acme",
+                "typeId": "Approve",
+                "parametersJson": r#"{"note":"ship"}"#,
+                "idempotencyKey": "op-versionless",
+                "requestId": "op-versionless",
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{payload}");
+        assert_eq!(payload["message"], "version required");
+    }
+
     #[test]
     fn a_non_loopback_bind_needs_tls_or_explicit_plaintext() {
         let mut config = fixture_config();

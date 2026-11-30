@@ -15,7 +15,12 @@ ontology members from `sekai.definition-revision/v1`.
    authorized bodies for the selected members. Unselected or hidden member
    bodies are not required and must not be requested as a catalog dump.
 2. Select object, link, action, and function member identities the client may
-   name. Empty selection is rejected.
+   name. Empty selection is rejected. A published revision carries no Action
+   Type version, and one type may have several, so the selection names the
+   governed Action Type version for each selected `action_type` member
+   (`action_type_versions`). Pass the namespace's governed Action Types as
+   listed by the registry; generation fails closed when a selected Action
+   Type has no version, or the version is not registered and enabled.
 3. Generate TypeScript via
    `sekai_chisei::ontology_codegen::generate_ontology_typescript_client` or
    Python via
@@ -31,7 +36,12 @@ ontology members from `sekai.definition-revision/v1`.
    query and mutation RPCs and `SubmitActionInstance` compare it to the live
    published digest and fail closed on mismatch. Requests that omit the header
    keep current behavior. `bindLiveRevision` / `bind_live_revision` is the
-   matching client-side check.
+   matching client-side check. For each selected Action Type the native
+   client also emits `submit<Type>` / `submit_<type>`, which returns the
+   `SubmitActionInstance` request (camelCase in TypeScript, the protobuf
+   field names in Python) and its metadata. The request carries the selected
+   version, and the operation id as both request id and idempotency key, so
+   a retry of one operation replays the same instance.
 
 ### HTTP target
 
@@ -49,7 +59,8 @@ same stale-pin failure applies on HTTP as on gRPC.
   (`@sannrox/sekai-chisei-sdk` / `sekai-chisei-sdk`, today's HTTP helper) and
   makes `EvaluateObjectSet` and `SubmitActionInstance` itself. Object-set
   descriptors type filters on declared properties and selected link
-  traversals; Action parameters use the generated Action type.
+  traversals; Action parameters use the generated Action type, and a submit
+  sends the selected version and the operation id as its idempotency key.
 - `EvaluateObjectSet` pins in the request body: the generated client sets the
   descriptor's `definitionDigest` to `GENERATED_REVISION_DIGEST`.
 - Only stable calls are hosted on HTTP; experimental calls are refused.
@@ -75,6 +86,9 @@ same stale-pin failure applies on HTTP as on gRPC.
   digest and reject a tampered source or scope payload. Digests are
   language-specific.
 - Releases are superseded. A new digest is a new package.
+- The scope records the Action Type versions, so they are part of both
+  package digests. The field is omitted when no Action Type is selected, so
+  such a package keeps the digest it had before versions were recorded.
 
 ## Golden tests
 

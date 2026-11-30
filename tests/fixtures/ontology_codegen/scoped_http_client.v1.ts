@@ -202,7 +202,9 @@ export class ScopedOntologyClient {
       {
         namespace: GENERATED_NAMESPACE,
         typeId: "Assign",
+        version: "1",
         parametersJson: JSON.stringify(call.input),
+        idempotencyKey: operationId,
         requestId: operationId,
         ontologyDigest: GENERATED_REVISION_DIGEST,
       },
