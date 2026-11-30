@@ -697,6 +697,68 @@ impl PostgresDb {
         Ok(run)
     }
 
+    /// Refuses the due run of an owned in-process transform before it
+    /// starts (#3580), as SQLite does: one transaction under the tick lock.
+    pub fn refuse_due_owned_in_process_transform(
+        &self,
+        namespace: &str,
+        transform_id: &str,
+        now_ms: i64,
+        expected_tenant_id: &str,
+        refusal: &crate::enterprise::IsolatedProcessRefusal,
+    ) -> Result<Option<TransformRun>, String> {
+        refusal.validate()?;
+        let refusal_json = serde_json::to_string(refusal).map_err(|error| error.to_string())?;
+        let mut connection = self.connection()?;
+        let mut tx = connection
+            .transaction()
+            .map_err(|error| error.to_string())?;
+        let lock_key = advisory_lock_key(&["governed_transform", "tick"]);
+        tx.query_one(
+            "SELECT pg_advisory_xact_lock(hashtextextended($1, 467))",
+            &[&lock_key],
+        )
+        .map_err(|error| error.to_string())?;
+        let Some(transform) = load_transform(&mut tx, namespace, transform_id)? else {
+            return Ok(None);
+        };
+        let Some(item) = due_owned_in_process_pg(&mut tx, &transform, now_ms)? else {
+            return Ok(None);
+        };
+        if item.tenant_id != expected_tenant_id {
+            return Ok(None);
+        }
+        let run = TransformRun::refused(&transform, &item.cause, &item.cause_ref, now_ms);
+        insert_transform_run(&mut tx, &run)?;
+        tx.execute(
+            "INSERT INTO sekai_transform_run_refusals (run_id, refusal_json, refused_at_ms)
+             VALUES ($1, $2, $3)",
+            &[&run.run_id, &refusal_json, &now_ms],
+        )
+        .map_err(|error| error.to_string())?;
+        record_run_finish_pg(&mut tx, &run.run_id, now_ms, None)?;
+        if item.cause == TRANSFORM_TRIGGER_SCHEDULE
+            && let Ok(bucket) = item.cause_ref.parse::<i64>()
+        {
+            tx.execute(
+                "INSERT INTO sekai_transform_schedule_cursor
+                 (namespace, transform_id, last_bucket) VALUES ($1,$2,$3)
+                 ON CONFLICT (namespace, transform_id) DO UPDATE SET
+                    last_bucket = EXCLUDED.last_bucket",
+                &[&namespace, &transform_id, &bucket],
+            )
+            .map_err(|error| error.to_string())?;
+        }
+        tx.execute(
+            "DELETE FROM sekai_transform_trigger_pending
+             WHERE namespace = $1 AND transform_id = $2",
+            &[&namespace, &transform_id],
+        )
+        .map_err(|error| error.to_string())?;
+        tx.commit().map_err(|error| error.to_string())?;
+        Ok(Some(run))
+    }
+
     pub fn get_transform_output_state(
         &self,
         namespace: &str,

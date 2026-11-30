@@ -101,3 +101,10 @@ output dataset. A scoped Put that names a schedule or input-commit trigger
 is refused, so publication cannot arrange later execution. Community
 credentials still require credential administration.
 `RunGovernedTransform` stays unadmitted.
+
+## Amendment 2026-11-30
+
+ADR 0176 lifts the schedule and trigger refusal for member sessions of the
+owning tenant: their scheduled and triggered runs run as the publisher and
+recheck its access and the tenant's quota before each run.
+`RunGovernedTransform` stays unadmitted.

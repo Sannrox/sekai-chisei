@@ -81,7 +81,13 @@ are also `active` (`advanced` and `experimental` product tiers).
 RPCs are enabled. Enterprise-scoped sessions may `PutGovernedTransform` with
 namespace Write and read access to the bound datasets; community credentials
 still require credential administration. `RunGovernedTransform` stays
-unadmitted for scoped sessions.
+unadmitted for scoped sessions. A member session of the owning tenant may
+put a schedule or trigger: its runs run as that publisher, or the last
+editor to republish, and each one first rechecks the publisher's
+membership, namespace write and dataset reads, and is charged to the
+tenant's quota. A run that fails a check or finds the budget spent reads
+`refused`, with code `run_as_refused` and a `reason` detail, or the budget
+refusal (ADR 0176).
 
 A definition may carry a `schedule` interval and an `on_input_commit` trigger.
 The plane admits due work on an idempotent replica tick (#3092). Every Sekai

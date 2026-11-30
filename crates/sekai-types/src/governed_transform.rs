@@ -325,6 +325,46 @@ pub struct TransformRun {
     pub input_versions: std::collections::BTreeMap<String, String>,
 }
 
+impl TransformRun {
+    /// The record of a scheduled or triggered run of `transform` refused
+    /// before it started (#3580): it read no input, wrote no output, and
+    /// reads `refused`, with its refusal stored beside it.
+    pub fn refused(
+        transform: &GovernedTransform,
+        cause: &str,
+        cause_ref: &str,
+        now_ms: i64,
+    ) -> Self {
+        Self {
+            run_id: uuid::Uuid::new_v4().to_string(),
+            namespace: transform.namespace.clone(),
+            transform_id: transform.transform_id.clone(),
+            definition_digest: transform.definition_digest.clone(),
+            input_digest: String::new(),
+            output_digest: String::new(),
+            last_input_row_id: 0,
+            incremental: false,
+            quarantined: false,
+            quality_rule: String::new(),
+            rows_in: 0,
+            rows_out: 0,
+            lineage_parent: String::new(),
+            created_at_ms: now_ms,
+            markings_in: String::new(),
+            markings_out: String::new(),
+            profile: String::new(),
+            engine: String::new(),
+            runtime_image: String::new(),
+            dispatch_status: TRANSFORM_RUN_REFUSED.into(),
+            trigger_cause: cause.into(),
+            trigger_ref: cause_ref.into(),
+            input_partitions: Vec::new(),
+            output_partitions: Vec::new(),
+            input_versions: BTreeMap::new(),
+        }
+    }
+}
+
 /// Rows read from one preview input after policy and the sample cap.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct PreviewInputStat {

@@ -1021,6 +1021,53 @@ impl SekaiDb {
         Ok(run)
     }
 
+    /// Refuses the due scheduled or triggered run of an owned in-process
+    /// transform before it starts (#3580): records a `refused` run with
+    /// `refusal` and consumes what made it due, in one transaction, so planes
+    /// refusing at once record it once. `None` when it is no longer due
+    /// (another plane ran or refused it) or its owner changed.
+    pub fn refuse_due_owned_in_process_transform(
+        &self,
+        namespace: &str,
+        transform_id: &str,
+        now_ms: i64,
+        expected_tenant_id: &str,
+        refusal: &crate::enterprise::IsolatedProcessRefusal,
+    ) -> Result<Option<TransformRun>, String> {
+        refusal.validate()?;
+        let refusal_json = serde_json::to_string(refusal).map_err(|error| error.to_string())?;
+        let mut conn = self.conn();
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| error.to_string())?;
+        let Some(transform) = load_transform(&tx, namespace, transform_id)? else {
+            return Ok(None);
+        };
+        let Some(item) = due_owned_in_process_tx(&tx, &transform, now_ms)? else {
+            return Ok(None);
+        };
+        if item.tenant_id != expected_tenant_id {
+            return Ok(None);
+        }
+        let run = TransformRun::refused(&transform, &item.cause, &item.cause_ref, now_ms);
+        insert_transform_run(&tx, &run)?;
+        tx.execute(
+            "INSERT INTO sekai_transform_run_refusals (run_id, refusal_json, refused_at_ms)
+             VALUES (?1, ?2, ?3)",
+            params![run.run_id, refusal_json, now_ms],
+        )
+        .map_err(|error| error.to_string())?;
+        record_run_finish(&tx, &run.run_id, now_ms, None)?;
+        if item.cause == TRANSFORM_TRIGGER_SCHEDULE
+            && let Ok(bucket) = item.cause_ref.parse::<i64>()
+        {
+            store_schedule_bucket(&tx, namespace, transform_id, bucket)?;
+        }
+        clear_pending_for_transform(&tx, namespace, transform_id)?;
+        tx.commit().map_err(|error| error.to_string())?;
+        Ok(Some(run))
+    }
+
     pub fn get_transform_output_state(
         &self,
         namespace: &str,
