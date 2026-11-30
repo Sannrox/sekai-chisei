@@ -14591,3 +14591,197 @@ async fn tenant_assertion_appends_reported_usage_for_its_principal() {
         .unwrap_err();
     assert_eq!(unscoped.code(), tonic::Code::PermissionDenied);
 }
+
+/// #3575: through the real token interceptor, a tenant assertion with write
+/// scope puts an eval dataset definition in its own namespace, storing what a
+/// token caller stores, and reads it back; a malformed definition is
+/// `InvalidArgument`. A put in another tenant's namespace, where its subject
+/// holds an editor grant, is refused and stores nothing; a read-only
+/// assertion is refused at admission; with experimental RPCs off the call is
+/// refused for every caller.
+#[tokio::test]
+async fn tenant_assertion_puts_an_eval_dataset_definition_in_its_namespace() {
+    let mut fixture = TenantReadFixture::new("subject-a", &[]);
+    let definition_json = r#"{
+        "contract_version": "chisei.eval-dataset-definition/v1",
+        "name": "shipments",
+        "generator": "supply_chain",
+        "namespace": "ns-a",
+        "seed": 7,
+        "preset": "demo",
+        "templates": [{
+            "id": "shipment-status",
+            "kind": "synthetic_shipment",
+            "input_properties": ["tracking"],
+            "expected_property": "status"
+        }]
+    }"#;
+    let put = |namespace: &str, definition_json: &str| PutEvalDatasetDefinitionRequest {
+        namespace: namespace.into(),
+        definition_json: definition_json.into(),
+    };
+    // subject-a holds an editor grant in ns-b, so only the tenant check keeps
+    // the assertion out of it.
+    let runtime = fixture.svc.db.runtime_arc();
+    runtime
+        .create_object(&Object {
+            id: "eval-put-tenant-ns-b".into(),
+            kind: "namespace".into(),
+            name: "ns-b".into(),
+            namespace: String::new(),
+            external_id: "namespace:ns-b".into(),
+            properties: HashMap::new(),
+            created: 1,
+            updated: 1,
+        })
+        .unwrap();
+    runtime
+        .create_grant(&Grant {
+            id: "eval-put-tenant-subject-a".into(),
+            object_id: "eval-put-tenant-ns-b".into(),
+            principal: "subject-a".into(),
+            role: Role::Editor,
+            created: 1,
+            ..Default::default()
+        })
+        .unwrap();
+    let token = |scopes: &[&str]| {
+        let authority = fixture.authority.clone();
+        let scopes: Vec<String> = scopes.iter().map(|scope| scope.to_string()).collect();
+        move || {
+            authority
+                .sign(&crate::identity_assertion::IdentityAssertion {
+                    contract_version: crate::identity_assertion::IDENTITY_ASSERTION_VERSION.into(),
+                    issuer: "https://issuer.test".into(),
+                    audience: "https://sekai.test".into(),
+                    subject: "subject-a".into(),
+                    credential_id: "credential-a".into(),
+                    credential_kind: "human_session".into(),
+                    space: None,
+                    space_role: None,
+                    act: None,
+                    tenant_id: Some("tenant-a".into()),
+                    scopes: scopes.clone(),
+                    expires_at: chrono::Utc::now().timestamp() + 60,
+                    nonce: uuid::Uuid::new_v4().to_string(),
+                    device: None,
+                })
+                .unwrap()
+        }
+    };
+    let (write, read) = (
+        token(&["sekai.read", "sekai.write"]),
+        token(&["sekai.read"]),
+    );
+
+    let (metadata, extensions) = fixture.admit(&write, "PutEvalDatasetDefinition");
+    let stored = fixture
+        .svc
+        .put_eval_dataset_definition(Request::from_parts(
+            metadata,
+            extensions,
+            put("ns-a", definition_json),
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .record
+        .unwrap();
+    let local = fixture
+        .svc
+        .put_eval_dataset_definition(Request::new(put("ns-c", definition_json)))
+        .await
+        .unwrap()
+        .into_inner()
+        .record
+        .unwrap();
+    assert_eq!(stored.namespace, "ns-a");
+    assert_eq!(
+        (&stored.version, &stored.digest, stored.case_count),
+        (&local.version, &local.digest, local.case_count)
+    );
+    let (metadata, extensions) = fixture.admit(&write, "GetEvalDatasetDefinition");
+    let read_back = fixture
+        .svc
+        .get_eval_dataset_definition(Request::from_parts(
+            metadata,
+            extensions,
+            GetEvalDatasetDefinitionRequest {
+                namespace: "ns-a".into(),
+                name: "shipments".into(),
+                version: String::new(),
+            },
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .record
+        .unwrap();
+    assert_eq!(read_back, stored);
+
+    // A malformed body from an admitted caller is the body's fault.
+    let (metadata, extensions) = fixture.admit(&write, "PutEvalDatasetDefinition");
+    let malformed = fixture
+        .svc
+        .put_eval_dataset_definition(Request::from_parts(
+            metadata,
+            extensions,
+            put(
+                "ns-a",
+                r#"{"contract_version": "chisei.eval-dataset-definition/v1"}"#,
+            ),
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(malformed.code(), tonic::Code::InvalidArgument);
+    assert!(
+        malformed.message().contains("eval dataset definition"),
+        "{malformed:?}"
+    );
+
+    // Another tenant's namespace is refused and nothing is stored there.
+    let (metadata, extensions) = fixture.admit(&write, "PutEvalDatasetDefinition");
+    let refused = fixture
+        .svc
+        .put_eval_dataset_definition(Request::from_parts(
+            metadata,
+            extensions,
+            put("ns-b", definition_json),
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), tonic::Code::PermissionDenied);
+    assert!(
+        crate::chisei::eval_dataset::EvalDatasetDefinitionStore::get_eval_dataset_definition(
+            runtime.as_ref(),
+            "ns-b",
+            "shipments",
+            None
+        )
+        .unwrap()
+        .is_none()
+    );
+
+    // A read-only assertion is refused at admission: a put is a write.
+    use tonic::service::Interceptor;
+    let mut request = Request::new(());
+    request.metadata_mut().insert(
+        "authorization",
+        format!("Bearer {}", read()).parse().unwrap(),
+    );
+    request.extensions_mut().insert(tonic::GrpcMethod::new(
+        "chisei.ChiseiService",
+        "PutEvalDatasetDefinition",
+    ));
+    let refused = fixture.interceptor.call(request).unwrap_err();
+    assert_eq!(refused.code(), tonic::Code::PermissionDenied);
+
+    // The call stays experimental: with experimental RPCs off, the maturity
+    // layer refuses it whoever the caller is.
+    assert_eq!(
+        crate::rpc_maturity::require_path("/chisei.ChiseiService/PutEvalDatasetDefinition", false)
+            .unwrap_err()
+            .code(),
+        tonic::Code::FailedPrecondition
+    );
+}
