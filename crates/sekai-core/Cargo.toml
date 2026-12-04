@@ -27,7 +27,7 @@ postgres = { version = "0.19", default-features = false, features = [
 postgres-native-tls = "0.5"
 r2d2 = "0.8"
 r2d2_postgres = "0.18"
-rusqlite = { version = "0.41", default-features = false, features = [
+rusqlite = { version = "0.43", default-features = false, features = [
     "backup",
     "bundled",
     "cache",
@@ -55,7 +55,7 @@ uuid = { version = "1", features = ["v4"] }
 [dev-dependencies]
 tempfile = "3"
 metrics-util = { version = "0.20", default-features = false, features = ["debugging"] }
-rusqlite = { version = "0.41", default-features = false, features = ["trace"] }
+rusqlite = { version = "0.43", default-features = false, features = ["trace"] }
 mikura-host = { git = "https://github.com/Sannrox/mikura", tag = "v0.7.0" }
 tracing-subscriber = { version = "0.3", default-features = false, features = [
     "fmt",

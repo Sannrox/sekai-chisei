@@ -84,7 +84,7 @@ axum = { version = "0.8", default-features = false, features = [
 async-stream = "0.3"
 
 # Database
-rusqlite = { version = "0.41", default-features = false, features = [
+rusqlite = { version = "0.43", default-features = false, features = [
     "bundled",
     "cache",
     "functions",
@@ -153,7 +153,7 @@ sekai-adapters = { path = "crates/sekai-adapters" }
 sekai-client = { path = "crates/sekai-client" }
 sekai-connector-runtime = { path = "crates/sekai-connector-runtime" }
 sekai-connector-template = { path = "crates/sekai-connector-template" }
-rusqlite = { version = "0.41", default-features = false, features = ["trace"] }
+rusqlite = { version = "0.43", default-features = false, features = ["trace"] }
 chisei-gateway = { version = "2.0.0", path = "crates/chisei-gateway", features = ["test-support"] }
 # The object-log host the clerk adapter talks to (ADR 0088), same pinned tag.
 mikura-host = { git = "https://github.com/Sannrox/mikura", tag = "v0.7.0" }

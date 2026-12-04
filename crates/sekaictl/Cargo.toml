@@ -20,7 +20,7 @@ ed25519-dalek = "2"
 http = "1"
 prost = "0.14"
 regex = "1"
-rusqlite = { version = "0.41", default-features = false, features = ["bundled"] }
+rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
 same-file = "1"
 reqwest = { version = "0.12", default-features = false, features = [
     "json",

@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [dependencies]
 libc = "0.2"
-rusqlite = { version = "0.41", default-features = false, features = [
+rusqlite = { version = "0.43", default-features = false, features = [
     "bundled",
     "cache",
 ] }
