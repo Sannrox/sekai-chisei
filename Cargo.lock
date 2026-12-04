@@ -315,8 +315,8 @@ dependencies = [
  "futures-util",
  "hmac 0.12.1",
  "http",
- "metrics",
- "metrics-util",
+ "metrics 0.24.6",
+ "metrics-util 0.21.0",
  "opentelemetry",
  "opentelemetry_sdk",
  "postgres",
@@ -1770,6 +1770,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "metrics"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb1b882a87a42420c952fbb7173ff4fa5d380b51eb26c95bf77435811201db7a"
+dependencies = [
+ "portable-atomic",
+ "rapidhash",
+]
+
+[[package]]
 name = "metrics-exporter-prometheus"
 version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1778,8 +1788,8 @@ dependencies = [
  "base64 0.22.1",
  "evmap",
  "indexmap",
- "metrics",
- "metrics-util",
+ "metrics 0.24.6",
+ "metrics-util 0.20.4",
  "quanta",
  "thiserror",
 ]
@@ -1793,14 +1803,30 @@ dependencies = [
  "crossbeam-epoch",
  "crossbeam-utils",
  "hashbrown 0.16.1",
- "indexmap",
- "metrics",
- "ordered-float",
+ "metrics 0.24.6",
  "quanta",
  "rand 0.9.4",
- "rand_xoshiro",
+ "rand_xoshiro 0.7.0",
  "rapidhash",
- "sketches-ddsketch",
+ "sketches-ddsketch 0.3.1",
+]
+
+[[package]]
+name = "metrics-util"
+version = "0.21.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d79fb220b4d9d7f17069360c58dfcefa37cc9d1eb455b340de00551d14139d89"
+dependencies = [
+ "crossbeam-utils",
+ "hashbrown 0.17.1",
+ "indexmap",
+ "loom",
+ "metrics 0.25.1",
+ "ordered-float",
+ "rand 0.10.2",
+ "rand_xoshiro 0.8.2",
+ "rapidhash",
+ "sketches-ddsketch 0.4.2",
 ]
 
 [[package]]
@@ -2692,6 +2718,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rand_xoshiro"
+version = "0.8.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "905ba3ffb2d41441ed3382287a8c9d7cde1bdf49c33db808956e9f01ebb13436"
+dependencies = [
+ "rand_core 0.10.1",
+]
+
+[[package]]
 name = "rapidhash"
 version = "4.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3138,7 +3173,7 @@ dependencies = [
  "http-body-util",
  "httpdate",
  "hyper-util",
- "metrics",
+ "metrics 0.24.6",
  "mikura",
  "mikura-host",
  "mikura-ingest",
@@ -3268,8 +3303,8 @@ dependencies = [
  "ed25519-dalek",
  "fs2",
  "hmac 0.12.1",
- "metrics",
- "metrics-util",
+ "metrics 0.24.6",
+ "metrics-util 0.21.0",
  "mikura",
  "mikura-host",
  "mikura-ingest",
@@ -3310,7 +3345,7 @@ name = "sekai-harness"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "metrics",
+ "metrics 0.24.6",
  "reqwest 0.12.28",
  "sekai-chisei",
  "sekai-source-sdk",
@@ -3339,7 +3374,7 @@ name = "sekai-obs"
 version = "2.0.0"
 dependencies = [
  "http",
- "metrics",
+ "metrics 0.24.6",
  "metrics-exporter-prometheus",
  "opentelemetry",
  "opentelemetry-otlp",
@@ -3611,6 +3646,12 @@ name = "sketches-ddsketch"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c6f73aeb92d671e0cc4dca167e59b2deb6387c375391bc99ee743f326994a2b"
+
+[[package]]
+name = "sketches-ddsketch"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e53e2f8d4e9c692f23a90208fad6a64862f413e286d533f1f649f160e2d5caee"
 
 [[package]]
 name = "slab"
