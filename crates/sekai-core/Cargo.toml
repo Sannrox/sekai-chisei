@@ -15,7 +15,7 @@ chrono = { version = "0.4", features = ["serde"] }
 ed25519-dalek = "2"
 fs2 = "0.4.3"
 hmac = "0.12"
-metrics = "0.24"
+metrics = "0.25"
 mikura = { git = "https://github.com/Sannrox/mikura", tag = "v0.7.0" }
 mikura-ingest = { git = "https://github.com/Sannrox/mikura", tag = "v0.7.0" }
 native-tls = "0.2"
