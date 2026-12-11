@@ -161,7 +161,7 @@ sekai-parquet-export = { version = "1.0.0", path = "crates/sekai-parquet-export"
 sekaictl = { version = "4.0.0-rc.1", path = "crates/sekaictl" }
 tempfile = "3"
 # Self-signed certificates for the HTTP projection TLS test (#3172).
-rcgen = { version = "0.13", default-features = false, features = ["crypto", "pem", "ring"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
 opentelemetry = { version = "0.32", default-features = false, features = ["trace"] }
 opentelemetry_sdk = { version = "0.32", default-features = false, features = ["trace"] }
 tracing-opentelemetry = { version = "0.33", default-features = false }
