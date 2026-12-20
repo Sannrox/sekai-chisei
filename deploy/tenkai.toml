@@ -11,14 +11,14 @@
 
 [product]
 name = "sekai-chisei"
-version = "4.0.0-rc.1"
+version = "4.0.0-rc.2"
 description = "sekai-chisei control plane (workload instance via Apple container)"
 
 [deploy]
 workdir = "."
 install = """
 set -e
-IMG=ghcr.io/sannrox/sekai-chisei:v4.0.0-rc.1
+IMG=ghcr.io/sannrox/sekai-chisei:v4.0.0-rc.2
 container image pull "$IMG" || container image inspect "$IMG" >/dev/null 2>&1
 container volume create sekai-chisei-prod-data >/dev/null 2>&1 || true
 container run --rm --user root -v sekai-chisei-prod-data:/data "$IMG" chown -R sekai /data
@@ -47,7 +47,7 @@ max_evidence_age_ms = 86400000
 
 [compatibility.components.sekai-chisei.pin]
 kind = "digest"
-value = "sha256:7106609002cdc1e4ca673f6f3fafd4a2bd82b0e211c5b61a3d9a7445707c8317"
+value = "sha256:92ef7bab7ef20ac255014b0818591fff33df115795750639c98d089f00c63a46"
 
 [compatibility.components.sekai-chisei.provides]
 "chisei.admin-rpc" = "1.1.0"

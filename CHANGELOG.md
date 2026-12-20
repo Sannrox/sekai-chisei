@@ -6,6 +6,29 @@ pull request body, which becomes the squash commit; at release,
 
 ## Unreleased
 
+## 4.0.0-rc.2
+
+Upgrade notes:
+
+- Server and protocol family version is 4.0.0-rc.2. Library crate versions and Tenkai contracts are unchanged from 4.0.0-rc.1. Kubernetes and container image tags are `v4.0.0-rc.2`.
+- No store migration and no proto change since 4.0.0-rc.1. A 4.0.0-rc.1 store opens unchanged. Upgrading from 3.1.0 follows the 4.0.0-rc.1 notes below.
+
+### Added
+
+- Admit dataset health checks on source-owned datasets (#3572)
+- object_storage v2 continues records under an earlier id rule (#3574)
+- Admit PutEvalDatasetDefinition for enterprise tenant assertions (#3577)
+- Run tenant-published schedules and triggers as their publisher (#3580)
+
+### Fixed
+
+- Send the Action Type version from generated clients (#3579)
+
+### Changed
+
+- Run sekaictl from its own package in the release, so the compatibility matrix uploads (#3599)
+- Dependency updates (#3557, #3566)
+
 ## 4.0.0-rc.1
 
 Upgrade notes:
