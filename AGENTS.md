@@ -163,6 +163,7 @@ Rows beyond `## Testing Guidelines`:
 | protocol | generated build, service/client/example coverage, compatibility review; the CI `Proto breaking` job runs `buf breaking` (rules in `proto/buf.yaml`) against the last final `v*` tag, and a reported break passes only with a `type!:` subject or `### Breaking`/`### Upgrade` heading plus the `risk:breaking` label |
 | persistence | fresh and upgrade behavior; SQLite/PostgreSQL alignment where implemented, PostgreSQL through `scripts/postgres-conformance.sh` |
 | configuration | parsing/default tests, `.env.example`, configuration docs |
+| crate manifests | `python3 scripts/check-crate-graph.py` (layers and allowlists in `scripts/crate-layers.toml`) |
 | ADRs | `sh scripts/adr-index.sh --check` |
 | workflows / release scripts | `bash scripts/check-workflows.sh`; `python3 -m unittest discover -s scripts/tests -t scripts` (pyyaml from `scripts/tests/requirements.txt`) |
 | Skills / `AGENTS.md` | `bash scripts/validate-workflow-skills.sh` (it also checks that `CLAUDE.md` links to `AGENTS.md`) |

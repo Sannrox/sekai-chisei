@@ -1,0 +1,57 @@
+# Which workspace crate may depend on which. Read by
+# scripts/check-crate-graph.py; a change here is a reviewed design change.
+
+# Lowest first. A crate depends only on crates in lower layers.
+layers = [
+    [
+        "sekai-change-capture",
+        "sekai-domain",
+        "sekai-object-parser",
+        "sekai-obs",
+        "sekai-ontology",
+        "sekai-parquet-export",
+        "sekai-proto",
+    ],
+    ["ezu-adapter", "sekai-client", "sekai-types"],
+    ["chisei-provider", "sekai-source-sdk"],
+    [
+        "chisei-gateway",
+        "sekai-admin-client",
+        "sekai-connector-runtime",
+        "sekai-connector-template",
+        "sekai-core",
+    ],
+    ["chisei-core", "sekai-adapters"],
+    ["sekai-chisei", "sekaictl"],
+    ["sekai-harness"],
+]
+
+# Crates that serve both planes. Every other crate not named chisei-* is on
+# the Sekai side, which never depends on Chisei (ADR 0096) or on these.
+both_planes = [
+    "sekai-admin-client",
+    "sekai-adapters",
+    "sekai-chisei",
+    "sekai-harness",
+    "sekaictl",
+]
+
+# Runtime, transport, and database crates no crate below may reach, even
+# through another dependency.
+heavy = ["axum", "hyper", "postgres", "reqwest", "tokio", "tonic"]
+
+# Stable crates most others rebuild on, with every direct dependency they may
+# have. Development and build dependencies do not reach dependents and are free.
+[core]
+sekai-domain = ["serde", "serde_json", "sha2"]
+sekai-ontology = ["libc", "rusqlite", "serde", "serde_json"]
+sekai-types = [
+    "base64",
+    "ed25519-dalek",
+    "hmac",
+    "sekai-domain",
+    "serde",
+    "serde_json",
+    "sha2",
+    "uuid",
+]
