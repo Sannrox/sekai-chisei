@@ -149,7 +149,7 @@ jobs:
         run: bash scripts/ci/path-scope.sh run "$TEMPLATE_PATHS"
       - if: steps.template.outputs.run == 'true'
         run: bash scripts/check-connector-template.sh
-      - run: bash scripts/validate-ontology-deps.sh
+      - run: python3 scripts/check-crate-graph.py
 
   # Proto compatibility against the pull request base and the last final v*
   # tag (proto/buf.yaml sets the rules). A break vs the base passes only when
