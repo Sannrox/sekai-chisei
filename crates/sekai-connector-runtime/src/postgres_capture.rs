@@ -724,9 +724,6 @@ mod tests {
         };
         for lines in [
             with("unchanged", serde_json::json!(["blob"])),
-            with("key", serde_json::json!({})),
-            with("key", serde_json::json!({ "id": null })),
-            with("key", serde_json::json!({ "id": "" })),
             vec![
                 change(300, 0, "insert", "1", None),
                 with("relation", serde_json::json!("public.other")).remove(0),
@@ -739,6 +736,16 @@ mod tests {
                 read(&reading("pg1/208", 0, 10), &lines),
                 Outcome::Invalid,
                 "{lines:?}"
+            );
+        }
+        for key in [
+            serde_json::json!({}),
+            serde_json::json!({ "id": null }),
+            serde_json::json!({ "id": "" }),
+        ] {
+            assert_eq!(
+                read(&reading("pg1/208", 0, 10), &with("key", key)),
+                Outcome::Refused("key_unusable".into())
             );
         }
     }

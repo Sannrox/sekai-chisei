@@ -215,6 +215,9 @@ pub(crate) enum Attempt<T> {
     Died(ConnectorFailure),
 }
 
+/// A row whose key is missing, null or empty has no `external_id`.
+pub(crate) const KEY_UNUSABLE: &str = "key_unusable";
+
 /// What a reader made of the child's output.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Outcome<T> {
@@ -469,7 +472,7 @@ impl<P: Position> SnapshotReading<'_, P> {
                     let version = page.lsn.version();
                     let Some(mut records) = self.kind.records(Op::Insert, &key, &row, &version)
                     else {
-                        return Outcome::Invalid;
+                        return Outcome::Refused(KEY_UNUSABLE.into());
                     };
                     page.records.append(&mut records);
                 }
@@ -585,7 +588,7 @@ impl<P: Position> Reading<'_, P> {
                     }
                     let version = format!("{commit_lsn}.{index}");
                     let Some(records) = self.kind.records(op, &key, &row, &version) else {
-                        return Outcome::Invalid;
+                        return Outcome::Refused(KEY_UNUSABLE.into());
                     };
                     // The plane refuses a batch that names a record twice.
                     let again = page.records.iter().any(|held| {
@@ -621,7 +624,7 @@ impl<P: Position> Reading<'_, P> {
                         // it did not touch the table.
                         let version = format!("{commit_lsn}.0");
                         let Some(records) = self.kind.records(op, &key, &row, &version) else {
-                            return Outcome::Invalid;
+                            return Outcome::Refused(KEY_UNUSABLE.into());
                         };
                         for mut record in records {
                             record.source_sequence =

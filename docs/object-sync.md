@@ -438,9 +438,16 @@ tombstone, and an update that changes the key is a tombstone of the old key
 plus the row under the new one. A transaction larger than a page is delivered
 across pages, and each page reads it again from the last whole transaction.
 A row that changes again starts a new page, because a batch names a record
-once. One sync applies at most 100 pages, so a Source falls behind for good
-when one row keeps changing more than 100 times per sync interval, which is a
-minute at the shortest.
+once. One sync applies at most 100 pages, so a Source whose rows keep repeating
+more often than that per sync interval, a minute at the shortest, falls behind.
+A row the batch contract cannot carry fails its whole page, and every later
+sync, as `invalid`: a value over 4,096 bytes or with control characters
+(`text_bounds`) or credential-like text (`secret_like_text`); an empty key
+(`key_unusable`); an `external_id` over 512 bytes (`invalid_identifier`); more
+than 64 properties (`property_bounds`); or a column name with uppercase letters
+(`invalid_property_key`). The runtime writes the reason to stderr. In a
+snapshot, correcting the row is enough; a feed needs a new snapshot, since the
+change stays in the log.
 A child that dies, overruns, or finds the slot still held is restarted with
 backoff three times, then the sync fails as `unavailable`; a host whose
 sandbox cannot apply fails `unavailable` at once. A refused password is
