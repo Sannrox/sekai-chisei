@@ -645,8 +645,17 @@ async fn postgres_capture_snapshot_resumes_and_hands_off_to_the_feed() {
     .unwrap();
     assert_eq!((summary.generations, summary.transactions), (1, 5));
 
-    // A later change reaches the plane in the next sync.
-    server.execute(&format!("UPDATE {table} SET name = 'v3' WHERE id = 1"));
+    // Rows that change more than once between two syncs, in one
+    // transaction or several, reach the plane in the next one.
+    for change in [
+        "UPDATE {t} SET name = 'v3' WHERE id = 1",
+        "BEGIN; UPDATE {t} SET name = 'v4' WHERE id = 1; \
+         UPDATE {t} SET name = 'v5' WHERE id = 1; COMMIT",
+        "INSERT INTO {t} VALUES (1400, 'v1')",
+        "DELETE FROM {t} WHERE id = 1400",
+    ] {
+        server.execute(&change.replace("{t}", &table));
+    }
     assert_eq!(sync(&plane, &second, 3).await, Ok(()));
     assert_eq!(plane_rows(&plane, 2000), server.rows(&table));
 

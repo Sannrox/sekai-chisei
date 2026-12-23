@@ -573,8 +573,8 @@ mod tests {
             change(300, 0, "insert", "1", Some("a")),
             change(300, 1, "insert", "a/b", None),
             commit(300, 308),
-            change(400, 0, "update", "1", Some("b")),
-            change(400, 1, "delete", "a/b", None),
+            change(400, 0, "update", "2", Some("b")),
+            change(400, 1, "delete", "3", None),
             commit(400, 408),
             CAUGHT_UP.to_owned(),
         ];
@@ -586,8 +586,8 @@ mod tests {
             [
                 ("1".into(), Some(10), false),
                 ("a%2Fb".into(), Some(11), false),
-                ("1".into(), Some(12), false),
-                ("a%2Fb".into(), Some(13), true),
+                ("2".into(), Some(12), false),
+                ("3".into(), Some(13), true),
             ]
         );
         assert!(page.caught_up);
@@ -635,6 +635,60 @@ mod tests {
             read(&reading("pg1/208/300/2", 2, 2), &other),
             Outcome::Invalid
         );
+    }
+
+    /// The plane refuses a batch that names one record twice, so a row that
+    /// changes again starts the next page: in the same transaction, in a
+    /// later one, or under a key another row moved to.
+    #[test]
+    fn a_row_that_changes_again_starts_the_next_page() {
+        let moved = serde_json::json!({
+            "kind": "change", "commit_lsn": 500, "index": 0, "relation": ITEMS, "op": "update",
+            "key": { "id": "2" }, "row": { "id": "1", "name": "d" }, "unchanged": [],
+        })
+        .to_string();
+        let lines = [
+            change(300, 0, "insert", "1", Some("a")),
+            change(300, 1, "update", "1", Some("b")),
+            commit(300, 308),
+            change(400, 0, "delete", "1", None),
+            commit(400, 408),
+            moved,
+            commit(500, 508),
+            CAUGHT_UP.to_owned(),
+        ];
+        let mut from = "pg1/208".to_owned();
+        // The child starts after the cursor's last whole transaction.
+        for (skip, next, page_ids, caught_up) in [
+            (
+                0,
+                "pg1/208/300/1",
+                vec![("1".into(), Some(1), false)],
+                false,
+            ),
+            (
+                0,
+                "pg1/308/400/0",
+                vec![("1".into(), Some(2), false)],
+                false,
+            ),
+            (3, "pg1/408/500/0", vec![("1".into(), Some(3), true)], false),
+            (
+                5,
+                "pg1/508",
+                vec![("2".into(), Some(4), true), ("1".into(), Some(5), false)],
+                true,
+            ),
+        ] {
+            let offset = page_ids[0].1.unwrap() - 1;
+            let Outcome::Done(page) = read(&reading(&from, offset, 10), &lines[skip..]) else {
+                panic!("{from}");
+            };
+            assert_eq!(ids(&page), page_ids, "{from}");
+            assert_eq!(page.caught_up, caught_up, "{from}");
+            from = page.next.to_string();
+            assert_eq!(from, next);
+        }
     }
 
     #[test]

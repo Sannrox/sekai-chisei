@@ -639,7 +639,8 @@ fn check_names_what_the_database_lacks() {
     let settings = server.settings(&parent);
     let refused =
         |settings: &Settings, password: &str| server.check(settings, password).unwrap_err().0;
-    assert_eq!(refused(&settings, "wrong"), "auth_failed");
+    let wrong: String = password.chars().rev().chain(['x']).collect();
+    assert_eq!(refused(&settings, &wrong), "auth_failed");
     let changed = |change: fn(&mut Settings)| {
         let mut settings = settings.clone();
         change(&mut settings);
@@ -667,10 +668,13 @@ fn check_names_what_the_database_lacks() {
 
     // Each permission a capture account needs, by what it is refused for.
     let user = unique("u").chars().take(32).collect::<String>();
-    let secret = unique("p");
-    admin
-        .query_drop(format!("CREATE USER '{user}' IDENTIFIED BY '{secret}'"))
+    let created: mysql::Row = admin
+        .query_first(format!(
+            "CREATE USER '{user}' IDENTIFIED BY RANDOM PASSWORD"
+        ))
+        .unwrap()
         .unwrap();
+    let secret: String = created.get("generated password").unwrap();
     let as_user = Settings {
         user: user.clone(),
         ..settings.clone()

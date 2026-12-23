@@ -437,6 +437,10 @@ by `~`; its properties are the row's non-null text values. A delete is a
 tombstone, and an update that changes the key is a tombstone of the old key
 plus the row under the new one. A transaction larger than a page is delivered
 across pages, and each page reads it again from the last whole transaction.
+A row that changes again starts a new page, because a batch names a record
+once. One sync applies at most 100 pages, so a Source falls behind for good
+when one row keeps changing more than 100 times per sync interval, which is a
+minute at the shortest.
 A child that dies, overruns, or finds the slot still held is restarted with
 backoff three times, then the sync fails as `unavailable`; a host whose
 sandbox cannot apply fails `unavailable` at once. A refused password is
@@ -452,7 +456,7 @@ The child trusts the runtime's `relational_ca_file` beside the system roots.
 
 A `mysql_capture` Source (#3597, ADR 0170) captures row changes of one table
 from the binary log of a MySQL server, version 8.0 or newer. Its configuration
-names the `endpoint` (port 3306 by default), `database`, `user`, `table`,
+names the `endpoint` (`host:port`), `database`, `user`, `table`,
 `record_kind` and `type_digest`; the credential slot is `password`. Records,
 pages, the sandboxed child, its restarts and the Linux requirement are those of
 `postgres_capture`. The server must run with these settings, and a refusal

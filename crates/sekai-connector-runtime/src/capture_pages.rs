@@ -521,7 +521,8 @@ pub(crate) struct Reading<'a, P> {
 
 impl<P: Position> Reading<'_, P> {
     /// Reads the child's lines into one page: whole transactions while
-    /// they fit, then the changes of the next one that fit.
+    /// they fit, then the changes of the next one that fit. A record that
+    /// changes again also ends the page, and starts the next one.
     pub(crate) fn read(&self, out: &mut dyn BufRead) -> Outcome<Page<P>> {
         let mut page = Page {
             records: Vec::new(),
@@ -586,7 +587,13 @@ impl<P: Position> Reading<'_, P> {
                     let Some(records) = self.kind.records(op, &key, &row, &version) else {
                         return Outcome::Invalid;
                     };
-                    if page.records.len() + records.len() > self.max_records {
+                    // The plane refuses a batch that names a record twice.
+                    let again = page.records.iter().any(|held| {
+                        records
+                            .iter()
+                            .any(|new| new.external_id == held.external_id)
+                    });
+                    if again || page.records.len() + records.len() > self.max_records {
                         if page.records.is_empty() {
                             return Outcome::Invalid;
                         }

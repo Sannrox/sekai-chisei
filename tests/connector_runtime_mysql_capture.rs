@@ -285,9 +285,39 @@ async fn mysql_capture_snapshot_resumes_and_hands_off_to_the_feed() {
     .unwrap();
     assert_eq!((summary.generations, summary.transactions), (1, 4));
 
-    // A later change reaches the plane in the next sync.
-    server.execute(&table, &["UPDATE {t} SET name = 'v3' WHERE id = 1"]);
+    // Rows that change more than once between two syncs, in one
+    // transaction or several, arrive as every change in order.
+    log.lock().unwrap().clear();
+    server.execute(
+        &table,
+        &[
+            "UPDATE {t} SET name = 'v3' WHERE id = 1",
+            "UPDATE {t} SET name = 'v4' WHERE id = 1",
+            "INSERT INTO {t} VALUES (1400, 'v1')",
+            "DELETE FROM {t} WHERE id = 1400",
+        ],
+    );
+    let mut admin = server.admin();
+    for sql in [
+        "BEGIN".to_owned(),
+        format!("UPDATE {table} SET name = 'v5' WHERE id = 1"),
+        format!("UPDATE {table} SET name = 'v6' WHERE id = 1"),
+        "COMMIT".to_owned(),
+    ] {
+        admin.query_drop(sql).unwrap();
+    }
     assert_eq!(sync(&plane, &second, 3).await, Ok(()));
+    assert_eq!(
+        changes(&log),
+        [
+            change("1", Some("v3")),
+            change("1", Some("v4")),
+            change("1400", Some("v1")),
+            change("1400", None),
+            change("1", Some("v5")),
+            change("1", Some("v6")),
+        ]
+    );
     assert_eq!(plane_rows(&plane, 2000), server.rows(&table));
 }
 
