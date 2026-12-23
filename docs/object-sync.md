@@ -437,6 +437,17 @@ by `~`; its properties are the row's non-null text values. A delete is a
 tombstone, and an update that changes the key is a tombstone of the old key
 plus the row under the new one. A transaction larger than a page is delivered
 across pages, and each page reads it again from the last whole transaction.
+A row that changes again starts a new page, because a batch names a record
+once. One sync applies at most 100 pages, so a Source whose rows keep repeating
+more often than that per sync interval, a minute at the shortest, falls behind.
+A row the batch contract cannot carry fails its whole page, and every later
+sync, as `invalid`: a value over 4,096 bytes or with control characters
+(`text_bounds`) or credential-like text (`secret_like_text`); an empty key
+(`key_unusable`); an `external_id` over 512 bytes (`invalid_identifier`); more
+than 64 properties (`property_bounds`); or a column name with uppercase letters
+(`invalid_property_key`). The runtime writes the reason to stderr. In a
+snapshot, correcting the row is enough; a feed needs a new snapshot, since the
+change stays in the log.
 A child that dies, overruns, or finds the slot still held is restarted with
 backoff three times, then the sync fails as `unavailable`; a host whose
 sandbox cannot apply fails `unavailable` at once. A refused password is
@@ -449,6 +460,72 @@ identity is not a key. A runtime offers the type only on Linux, once the
 capture child installed beside it passes its sandbox self-test at startup;
 otherwise it names the reason on stderr and does not list the type's Sources.
 The child trusts the runtime's `relational_ca_file` beside the system roots.
+
+A `mysql_capture` Source (#3597, ADR 0170) captures row changes of one table
+from the binary log of a MySQL server, version 8.0 or newer. Its configuration
+names the `endpoint` (`host:port`), `database`, `user`, `table`,
+`record_kind` and `type_digest`; the credential slot is `password`. Records,
+pages, the sandboxed child, its restarts and the Linux requirement are those of
+`postgres_capture`. The server must run with these settings, and a refusal
+names the one that differs:
+
+| Setting | Value | Server default |
+| --- | --- | --- |
+| `log_bin` | `ON` | `ON` |
+| `binlog_format` | `ROW` | `ROW` |
+| `binlog_row_image` | `FULL` | `FULL` |
+| `binlog_row_metadata` | `FULL` | `MINIMAL` |
+| `binlog_row_value_options` | empty | empty |
+| `gtid_mode` | `ON` | `OFF` |
+| `log_replica_updates` | `ON` | `ON` |
+
+The account authenticates with `caching_sha2_password` over verified TLS and
+needs `SELECT` on the table plus `REPLICATION SLAVE` and `REPLICATION CLIENT`:
+
+```sql
+CREATE USER 'sekai_capture'@'%' IDENTIFIED WITH caching_sha2_password BY '...' REQUIRE SSL;
+GRANT SELECT ON shop.orders TO 'sekai_capture'@'%';
+GRANT REPLICATION SLAVE, REPLICATION CLIENT ON *.* TO 'sekai_capture'@'%';
+```
+
+The position is the set of transactions (GTIDs) the plane holds. The runtime
+creates nothing on the server, and the Source can continue on another server of
+the same replication group. The server does not wait for the Source either: it
+purges its log by age (`binlog_expire_logs_seconds`, 30 days by default). A
+Source that was away longer fails as `invalid` with `retention_lost` and needs
+the next generation's snapshot. So that a table without changes does not fall
+behind the purge, a sync that finds unread transactions an hour old and none on
+the table reads the last record's row again and commits it, which moves the
+position.
+
+The runtime reports a refused sync as `invalid`, `auth_failed`,
+`permission_missing` or `unavailable`, and writes the exact reason to stderr.
+Capture refuses, before it reads data:
+
+- a server setting that differs from the table above, such as
+  `binlog_format_not_row`;
+- a server that leaves databases out of its log (`binlog_filtered`), or that
+  is not MySQL (`server_unsupported`);
+- a table without a primary key, with a column type or character set it cannot
+  read exactly (`column_type_unsupported`, `column_charset_unsupported`; text
+  must be UTF-8 or ASCII), or whose foreign key cascades, since the server does
+  not log the cascaded changes.
+
+It stops, after handing over the transactions before it, at:
+
+- a schema change or truncation of the table (`schema_changed`);
+- a distributed (XA) transaction that changes the table (`xa_unsupported`);
+- a write any session logged as a statement (`binlog_format_not_row`), on any
+  table outside the `mysql` schema, since a trigger or function can carry it to
+  the captured one. Tools that set `binlog_format` for their own session, such
+  as some checksum and heartbeat tools, cause this;
+- a gap the server itself logged (`log_incident`).
+
+The feed cannot pass such a transaction; the next generation's snapshot starts
+after it. A session that sets `sql_log_bin=0` hides its changes from every
+reader of the log, this one included. A server whose executed set has so many
+gaps that the cursor would exceed 4,096 bytes is refused as
+`position_too_long`.
 
 The GitHub object-sync profile admits exactly one code-owned type revision:
 

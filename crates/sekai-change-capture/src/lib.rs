@@ -20,14 +20,19 @@
 //!
 //! - `self-test` applies the sandbox and proves it holds, writing a
 //!   [`self_test`] report;
-//! - `check`, `changes` and `snapshot` run the PostgreSQL family ([`pg`]) inside the
-//!   sandbox and write [`output`] lines; the start message then carries
-//!   [`pg::Settings`]. A refusal is a `refused` line and exit
-//!   [`EXIT_REFUSED`].
+//! - `check`, `changes` and `snapshot` run one database family inside the
+//!   sandbox and write [`output`] lines. The start message carries that
+//!   family's settings: [`pg::Settings`] or [`mysql::Settings`]. A refusal
+//!   is a `refused` line and exit [`EXIT_REFUSED`].
 
+pub mod binlog;
+pub mod gtid;
+pub mod link;
+pub mod mysql;
 pub mod output;
 pub mod pg;
 pub mod replication;
+mod row;
 pub mod sandbox;
 pub mod self_test;
 
@@ -58,9 +63,12 @@ pub struct Start {
     /// system trust roots. Nothing else is readable, and nothing writable.
     #[serde(default)]
     pub read_paths: Vec<String>,
-    /// The database to capture from, for `check` and `changes`.
+    /// The database to capture from, in every mode but `self-test`:
+    /// exactly one family.
     #[serde(default)]
     pub postgres: Option<pg::Settings>,
+    #[serde(default)]
+    pub mysql: Option<mysql::Settings>,
 }
 
 impl Start {

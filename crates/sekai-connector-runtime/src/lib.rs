@@ -20,14 +20,16 @@
 //! and [`object_storage`] (rows of the objects under one bucket prefix,
 //! mirrored against the plane's live records: sync).
 //! Change capture starts the sandboxed child of [`capture`] over a
-//! connection the runtime dialed (Linux only); [`postgres_capture`] reads
-//! its change pages.
+//! connection the runtime dialed (Linux only); [`postgres_capture`]
+//! and [`mysql_capture`] read its change pages.
 //! Given a gateway route, it also runs the row-wise model steps of
 //! `llm-rows` transforms ([`llm_rows`]).
 
 pub mod broker;
 #[cfg(unix)]
 pub mod capture;
+#[cfg(unix)]
+mod capture_pages;
 mod child;
 pub mod credentials;
 pub mod delivery;
@@ -36,6 +38,8 @@ pub mod effect;
 pub mod event_stream;
 pub mod github;
 pub mod llm_rows;
+#[cfg(unix)]
+pub mod mysql_capture;
 pub mod object_storage;
 mod ordered;
 pub mod pages;

@@ -161,6 +161,36 @@ the first page would leave a slot the next first sync must refuse.
 - Dropping a recorded slot when its Source is deleted needs Source
   deletion, which does not exist yet; it stays outside this decision.
 
+## Clarification (2026-12-23): MySQL, a family without a slot
+
+The second family (#3597) runs in the same child, under points 1 to 6. The
+server keeps no state for a reader of its binary log, so points 7 and 8 and
+the slot clarifications do not apply: nothing is created, recorded, measured
+or dropped on the server.
+
+- The position `P` is the set of executed transactions (GTIDs), the
+  `mysql.gtid_set` of ADR 0118. The child asks the server for every
+  transaction `P` lacks. A server that purged one of them is refused as
+  `retention_lost`, and one that never executed part of `P` as
+  `position_unknown`.
+- The snapshot is the one of the third clarification, complete after `P`,
+  with the cursor `my1s/<P>/<last key>`. It hands off as `my1/<P>/<last key>`.
+- The feed's cursor is `my1/<P>/<key>`, or `my1/<P>/<key>/<gtid>/<index>`
+  inside a transaction larger than a page. `<key>` is the last committed
+  record's.
+- The log carries every table's transactions, and the server purges it by
+  age. A position moves only with a committed record, so a quiet table's
+  would fall behind the purge. Once a transaction `P` lacks is an hour old
+  and none changed the table, the page carries the row at `<key>` as it is
+  now, or its tombstone, and moves the position. The row is read before the
+  log, so the feed still brings any later change.
+- A setting under which the log would miss or shorten a change is refused by
+  name before any data is read, as is a table whose cascading foreign keys
+  the server applies without logging.
+- A change to the table's definition stops the feed after the transactions
+  before it. Continuing needs a re-snapshot, as ADR 0118 requires for a
+  layout the connector cannot establish.
+
 ## Consequences
 
 - The sandbox's dependencies live only in the child crate; the runtime

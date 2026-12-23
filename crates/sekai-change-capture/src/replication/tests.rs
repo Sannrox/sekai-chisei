@@ -239,7 +239,7 @@ fn orders_changes_within_and_across_transactions() {
         .collect();
     for line in &lines {
         assert_eq!(line.matches('\n').count(), 1);
-        Line::parse(line).unwrap();
+        <Line>::parse(line).unwrap();
     }
 }
 
@@ -329,7 +329,7 @@ fn refuses_an_unknown_relation() {
         let refused = decoder.decode(&message).unwrap_err();
         assert_eq!(refused, DecodeError::UnknownRelation);
         assert_eq!(
-            Line::from(refused).encode().unwrap(),
+            <Line>::from(refused).encode().unwrap(),
             "{\"kind\":\"refused\",\"reason\":\"unknown_relation\"}\n"
         );
     }
@@ -477,15 +477,15 @@ fn line_protocol_round_trips_and_bounds_input() {
     };
     assert_eq!(Line::parse(&line.encode().unwrap()), Ok(line));
     assert_eq!(
-        Line::parse("{\"kind\":\"commit\",\"commit_lsn\":1}"),
+        <Line>::parse("{\"kind\":\"commit\",\"commit_lsn\":1}"),
         Err(DecodeError::Malformed)
     );
     assert_eq!(
-        Line::parse("{\"kind\":\"commit\",\"commit_lsn\":1,\"end_lsn\":2,\"extra\":0}"),
+        <Line>::parse("{\"kind\":\"commit\",\"commit_lsn\":1,\"end_lsn\":2,\"extra\":0}"),
         Err(DecodeError::Malformed)
     );
     assert_eq!(
-        Line::parse(&" ".repeat(MAX_LINE_BYTES + 1)),
+        <Line>::parse(&" ".repeat(MAX_LINE_BYTES + 1)),
         Err(DecodeError::Oversize)
     );
 }

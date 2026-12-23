@@ -14,9 +14,16 @@
 //! {"kind":"snapshot_end","complete":false}
 //! {"kind":"refused","reason":"unknown_relation"}
 //! ```
+//!
+//! A position is the family's own: a log position (a number) for
+//! PostgreSQL. For MySQL a transaction's `commit_lsn` is its GTID, and every
+//! other position the set of transactions executed so far, both as text.
+//! On a quiet table the MySQL feed ends its page with one `row` or `gone`
+//! line and a `commit`, which move the position without a change.
 
 use std::collections::BTreeMap;
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::replication::{Change, DecodeError, RowOp, Value};
@@ -25,16 +32,16 @@ use crate::replication::{Change, DecodeError, RowOp, Value};
 /// included. JSON escaping can grow one decoded message several times.
 pub const MAX_LINE_BYTES: usize = 64 * 1024 * 1024;
 
-/// One output line.
+/// One output line; `P` is the family's position.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 #[non_exhaustive]
-pub enum Line {
+pub enum Line<P = u64> {
     /// A row change; see [`Change::Row`]. `row` and `key` map column to
     /// text, `null` for a null; `unchanged` names the columns the change
     /// did not touch, which `row` omits.
     Change {
-        commit_lsn: u64,
+        commit_lsn: P,
         index: u32,
         relation: String,
         op: RowOp,
@@ -43,18 +50,18 @@ pub enum Line {
         unchanged: Vec<String>,
     },
     Truncate {
-        commit_lsn: u64,
+        commit_lsn: P,
         index: u32,
         relations: Vec<String>,
     },
     Commit {
-        commit_lsn: u64,
-        end_lsn: u64,
+        commit_lsn: P,
+        end_lsn: P,
     },
     /// `changes` or `snapshot` created the Source's missing, recorded
     /// slot; its stream starts at `consistent_lsn`.
     SlotCreated {
-        consistent_lsn: u64,
+        consistent_lsn: P,
     },
     /// `snapshot`: a new snapshot found no slot and the plane does not
     /// record it, so the child created none. The runtime records the slot
@@ -70,12 +77,12 @@ pub enum Line {
     /// `changes` ends its page: the stream was idle outside a transaction
     /// with the server at `wal_end`.
     CaughtUp {
-        wal_end: u64,
+        wal_end: P,
     },
     /// `snapshot` reads the table after the slot's position `lsn`: the feed
     /// replays every change committed after it.
     SnapshotAt {
-        lsn: u64,
+        lsn: P,
     },
     /// `snapshot`: one row of the table, in key order; `key` maps the
     /// replica-identity columns to their values, `row` every published
@@ -163,7 +170,7 @@ impl From<Change> for Line {
     }
 }
 
-impl From<DecodeError> for Line {
+impl<P> From<DecodeError> for Line<P> {
     fn from(error: DecodeError) -> Self {
         Self::Refused {
             reason: error.reason().to_owned(),
@@ -171,7 +178,7 @@ impl From<DecodeError> for Line {
     }
 }
 
-impl Line {
+impl<P: Serialize> Line<P> {
     /// The line as written, newline included; refused when over
     /// [`MAX_LINE_BYTES`].
     pub fn encode(&self) -> Result<String, DecodeError> {
@@ -182,7 +189,9 @@ impl Line {
         }
         Ok(text)
     }
+}
 
+impl<P: DeserializeOwned> Line<P> {
     /// Reads one line, with or without its newline.
     pub fn parse(text: &str) -> Result<Self, DecodeError> {
         if text.len() > MAX_LINE_BYTES {

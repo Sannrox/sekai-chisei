@@ -364,6 +364,30 @@ pub const POSTGRES_CAPTURE_CONNECTOR: ConnectorType = ConnectorType {
     }],
 };
 
+/// Row changes of one `table` of a MySQL `database`, captured from the
+/// row-based binary log by a sandboxed child (ADR 0170), as records of
+/// `record_kind`. The position is a set of transactions, so nothing is
+/// created on the server. The type syncs as an ordered feed: a snapshot,
+/// then change pages after the plane-owned offset.
+pub const MYSQL_CAPTURE_CONNECTOR: ConnectorType = ConnectorType {
+    name: "mysql_capture",
+    version: "1",
+    fixed_source: None,
+    operations: &[Operation::Check, Operation::ReadChanges],
+    config: &[
+        field("endpoint", ConfigFieldKind::Destination, true),
+        field("database", ConfigFieldKind::Text, true),
+        field("user", ConfigFieldKind::Text, true),
+        field("table", ConfigFieldKind::Text, true),
+        field("record_kind", ConfigFieldKind::Text, true),
+        field("type_digest", ConfigFieldKind::Text, true),
+    ],
+    credential_slots: &[CredentialSlot {
+        name: "password",
+        required: true,
+    }],
+};
+
 const fn field(name: &'static str, kind: ConfigFieldKind, required: bool) -> ConfigField {
     ConfigField {
         name,
@@ -381,6 +405,7 @@ pub const CONNECTOR_TYPES: &[ConnectorType] = &[
     OBJECT_STORAGE_CONNECTOR,
     OBJECT_STORAGE_V2_CONNECTOR,
     POSTGRES_CAPTURE_CONNECTOR,
+    MYSQL_CAPTURE_CONNECTOR,
 ];
 
 /// The connector type with this name and version, if this SDK defines it.

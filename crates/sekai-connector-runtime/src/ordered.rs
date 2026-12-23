@@ -336,7 +336,15 @@ impl Runtime {
                 records,
                 delivery,
             )
-            .map_err(|_| SyncFailure::Invalid)?;
+            .map_err(|error| {
+                // The error names the rule, never a value; the Source's
+                // health only says that it is invalid.
+                eprintln!(
+                    "sekai-connector-runtime: source {} batch refused: {error}",
+                    source.source_id
+                );
+                SyncFailure::Invalid
+            })?;
             let applied: ApplySourceBatchResponse = client
                 .raw()
                 .unary(
