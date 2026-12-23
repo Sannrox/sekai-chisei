@@ -76,11 +76,55 @@ spec:
                   name: sekai-chisei-gateway
                   key: CHISEI_GATEWAY_PROVIDED_PROVIDERS
                   optional: true
+            # Caller trust (#3602): client certificates and signed assertions.
+            # Each key of the optional Secret sekai-chisei-caller-trust is read
+            # when present; without the Secret these stay unset.
+            # SEKAI_TLS_CLIENT_CA is a path: the Secret's client-ca.crt is
+            # mounted at /caller-trust/client-ca.crt.
+            - name: SEKAI_TLS_CLIENT_CA
+              valueFrom:
+                secretKeyRef:
+                  name: sekai-chisei-caller-trust
+                  key: SEKAI_TLS_CLIENT_CA
+                  optional: true
+            - name: SEKAI_ASSERTION_ISSUER
+              valueFrom:
+                secretKeyRef:
+                  name: sekai-chisei-caller-trust
+                  key: SEKAI_ASSERTION_ISSUER
+                  optional: true
+            - name: SEKAI_ASSERTION_AUDIENCE
+              valueFrom:
+                secretKeyRef:
+                  name: sekai-chisei-caller-trust
+                  key: SEKAI_ASSERTION_AUDIENCE
+                  optional: true
+            - name: SEKAI_ASSERTION_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: sekai-chisei-caller-trust
+                  key: SEKAI_ASSERTION_HMAC_KEY
+                  optional: true
+            - name: SEKAI_ASSERTION_ED25519_KEYS
+              valueFrom:
+                secretKeyRef:
+                  name: sekai-chisei-caller-trust
+                  key: SEKAI_ASSERTION_ED25519_KEYS
+                  optional: true
+            - name: SEKAI_ASSERTION_ACCEPT_HMAC
+              valueFrom:
+                secretKeyRef:
+                  name: sekai-chisei-caller-trust
+                  key: SEKAI_ASSERTION_ACCEPT_HMAC
+                  optional: true
           volumeMounts:
             - name: data
               mountPath: /data
             - name: tls
               mountPath: /tls
+              readOnly: true
+            - name: caller-trust
+              mountPath: /caller-trust
               readOnly: true
           livenessProbe:
             httpGet:
@@ -98,6 +142,14 @@ spec:
         - name: tls
           secret:
             secretName: sekai-chisei-tls
+        # Only the CA is a file; the HMAC key stays out of the mount.
+        - name: caller-trust
+          secret:
+            secretName: sekai-chisei-caller-trust
+            optional: true
+            items:
+              - key: client-ca.crt
+                path: client-ca.crt
   volumeClaimTemplates:
     - metadata:
         name: data

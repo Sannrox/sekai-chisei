@@ -37,8 +37,7 @@ openssl req -x509 -nodes -newkey rsa:2048 -days 30 \
 kubectl -n local create secret tls sekai-chisei-tls \
   --cert=tls.crt --key=tls.key
 # Keep tls.crt if clients need SEKAI_TLS_CA. Remove tls.key.
-# Client certificates are optional: set SEKAI_TLS_CLIENT_CA to a CA PEM to
-# require one. Missing or unreadable files fail closed at startup.
+# Client certificates are optional: see "Caller trust secret" below.
 rm tls.key
 ```
 
@@ -87,6 +86,51 @@ kubectl -n local create secret generic sekai-chisei-gateway \
   --from-file=CHISEI_GATEWAY_KEY=gateway.key
 # Environment variables are read at start: restart the pod after changing it.
 kubectl -n local rollout restart statefulset/sekai-chisei
+```
+
+## Caller trust secret (optional)
+
+A deployment whose callers present client certificates or signed identity
+assertions keeps those settings in the optional Secret
+`sekai-chisei-caller-trust`. A patched StatefulSet loses them on the next
+apply; the Secret does not. The StatefulSet reads one key per variable:
+`SEKAI_TLS_CLIENT_CA`, `SEKAI_ASSERTION_ISSUER`, `SEKAI_ASSERTION_AUDIENCE`,
+`SEKAI_ASSERTION_HMAC_KEY`, `SEKAI_ASSERTION_ED25519_KEYS`, and
+`SEKAI_ASSERTION_ACCEPT_HMAC` ([Configuration](configuration.md)).
+
+`SEKAI_TLS_CLIENT_CA` is a file path. Put the CA PEM in the key
+`client-ca.crt` of the same Secret; it is mounted at
+`/caller-trust/client-ca.crt`.
+
+```bash
+kubectl -n local create secret generic sekai-chisei-caller-trust \
+  --from-literal=SEKAI_TLS_CLIENT_CA=/caller-trust/client-ca.crt \
+  --from-file=client-ca.crt=client-ca.pem \
+  --from-literal=SEKAI_ASSERTION_ISSUER=https://issuer.example \
+  --from-literal=SEKAI_ASSERTION_AUDIENCE=https://sekai.example \
+  --from-file=SEKAI_ASSERTION_HMAC_KEY=assertion.key
+# Environment variables are read at start: restart the pod after changing it.
+kubectl -n local rollout restart statefulset/sekai-chisei
+```
+
+An inconsistent Secret stops the pod at startup: a partial assertion
+configuration, or, once the pod serves TCP, `SEKAI_TLS_CLIENT_CA` without
+`client-ca.crt`. Without the Secret every variable stays unset and the server
+starts as before, so deleting the Secret turns client certificates and
+assertions off at the next restart.
+
+If these variables were patched onto the StatefulSet as literal values, the
+apply can fail with `valueFrom: ... may not be specified when value is not
+empty`. Create the Secret, then remove the patch while no pod runs, so the
+server never starts without the settings. The next apply restores the replica:
+
+```bash
+kubectl -n local scale statefulset/sekai-chisei --replicas=0
+# Name every patched variable, each with a trailing dash.
+kubectl -n local set env statefulset/sekai-chisei \
+  SEKAI_TLS_CLIENT_CA- SEKAI_ASSERTION_ISSUER- SEKAI_ASSERTION_AUDIENCE- \
+  SEKAI_ASSERTION_HMAC_KEY- SEKAI_ASSERTION_ED25519_KEYS- \
+  SEKAI_ASSERTION_ACCEPT_HMAC-
 ```
 
 ## Publish and apply
@@ -169,5 +213,6 @@ tenkaictl env unsubscribe local sekai-chisei
 # or remove the environment workload through the usual Tenkai uninstall path
 kubectl -n local delete secret sekai-chisei-tls --ignore-not-found
 kubectl -n local delete secret sekai-chisei-gateway --ignore-not-found
+kubectl -n local delete secret sekai-chisei-caller-trust --ignore-not-found
 kubectl -n local delete secret sekai-chisei-ezu --ignore-not-found
 ```

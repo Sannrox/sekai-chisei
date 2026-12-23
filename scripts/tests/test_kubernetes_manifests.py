@@ -71,6 +71,51 @@ class StatefulSet(unittest.TestCase):
                         },
                     )
 
+    def test_caller_trust_settings_come_only_from_the_optional_secret(self):
+        # #3602: a patched env list is lost on the next apply, so the product
+        # itself reads these; the pod still starts without the Secret.
+        for container in self.containers:
+            env = {entry["name"]: entry for entry in container.get("env", [])}
+            for name in (
+                "SEKAI_TLS_CLIENT_CA",
+                "SEKAI_ASSERTION_ISSUER",
+                "SEKAI_ASSERTION_AUDIENCE",
+                "SEKAI_ASSERTION_HMAC_KEY",
+                "SEKAI_ASSERTION_ED25519_KEYS",
+                "SEKAI_ASSERTION_ACCEPT_HMAC",
+            ):
+                with self.subTest(container=container["name"], variable=name):
+                    self.assertNotIn("value", env[name])
+                    self.assertEqual(
+                        env[name]["valueFrom"],
+                        {
+                            "secretKeyRef": {
+                                "name": "sekai-chisei-caller-trust",
+                                "key": name,
+                                "optional": True,
+                            }
+                        },
+                    )
+
+    def test_only_the_client_ca_is_mounted_from_the_caller_trust_secret(self):
+        # SEKAI_TLS_CLIENT_CA is a path, so the CA needs a file; the HMAC key
+        # in the same Secret does not become one.
+        volumes = {volume["name"]: volume for volume in self.pod["volumes"]}
+        self.assertEqual(
+            volumes["caller-trust"]["secret"],
+            {
+                "secretName": "sekai-chisei-caller-trust",
+                "optional": True,
+                "items": [{"key": "client-ca.crt", "path": "client-ca.crt"}],
+            },
+        )
+        for container in self.containers:
+            mounts = {mount["name"]: mount for mount in container["volumeMounts"]}
+            self.assertEqual(
+                mounts["caller-trust"],
+                {"name": "caller-trust", "mountPath": "/caller-trust", "readOnly": True},
+            )
+
     def test_pod_meets_restricted_pod_security(self):
         context = self.pod["securityContext"]
         self.assertTrue(context["runAsNonRoot"])
