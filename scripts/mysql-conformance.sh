@@ -106,7 +106,9 @@ cargo build --locked -p sekai-change-capture --bin sekai-change-capture
 target_dir="$(cargo metadata --locked --format-version 1 --no-deps |
   python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
 export SEKAI_TEST_CAPTURE_CHILD="$target_dir/debug/sekai-change-capture"
-cargo test --locked -p sekai-change-capture --test mysql -- --ignored || status=$?
+# One at a time: a statement-logged write in one test stops every feed that
+# reads the server's log past it.
+cargo test --locked -p sekai-change-capture --test mysql -- --ignored --test-threads=1 || status=$?
 if [ "$(uname -s)" = Linux ]; then
   cargo test --locked --test it -- --ignored connector_runtime_mysql_capture || status=$?
 fi

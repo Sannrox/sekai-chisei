@@ -639,8 +639,7 @@ fn check_names_what_the_database_lacks() {
     let settings = server.settings(&parent);
     let refused =
         |settings: &Settings, password: &str| server.check(settings, password).unwrap_err().0;
-    let wrong: String = password.chars().rev().chain(['x']).collect();
-    assert_eq!(refused(&settings, &wrong), "auth_failed");
+    assert_eq!(refused(&settings, &password[1..]), "auth_failed");
     let changed = |change: fn(&mut Settings)| {
         let mut settings = settings.clone();
         change(&mut settings);
