@@ -37,6 +37,7 @@ pub fn enter(socket_fd: i32, read_paths: &[String]) -> Result<(), Unavailable> {
 }
 
 #[cfg(target_os = "linux")]
+#[expect(unsafe_code, reason = "the sandbox is installed with raw system calls")]
 mod imp {
     use landlock::{
         ABI, Access, AccessFs, CompatLevel, Compatible, Ruleset, RulesetAttr, RulesetCreatedAttr,
