@@ -9,6 +9,10 @@
 //! text lands with its path in `unreviewed`, and the draft report records
 //! the model, the prompt digest, and the request and plan ids.
 //!
+//! With an [`Identity`] every call runs as that identity, never as the
+//! operator, and a property whose marking it is not cleared for stays out of
+//! the request together with the links on it.
+//!
 //! [`describe`] only changes the in-memory [`Draft`]. The caller writes the
 //! tree afterwards, so any failure leaves the tree on disk untouched.
 
@@ -22,13 +26,15 @@ use sha2::{Digest, Sha256};
 use crate::ontology_draft::Draft;
 use crate::ontology_export::{render, render_member};
 use crate::ontology_product_cli::{execute_plan, plan_execution};
-use sekai_admin_client::client::connect_sekai;
+use sekai_admin_client::client::{GatewayClient, connect_sekai, connect_sekai_with_token};
 use sekai_core::sekai::definition_text::{
     self, ALTERNATIVE_NAMES, DESCRIPTION, PROPERTY_ALTERNATIVE_NAMES, PROPERTY_DESCRIPTIONS,
     UNREVIEWED,
 };
 use sekai_proto::chisei::ExecutionInput;
 use sekai_proto::chisei::chisei_service_client::ChiseiServiceClient;
+use sekai_proto::sekai::ListClearedMarkingsRequest;
+use sekai_proto::sekai::sekai_service_client::SekaiServiceClient;
 
 const REPORT_FILE: &str = "draft-report.json";
 const TASK_TYPE: &str = "ontology_describe";
@@ -56,6 +62,11 @@ pub enum DescribeError {
     /// The answer did not parse, named a member or property the draft does
     /// not have, or held text the definition format refuses.
     InvalidProposal(String),
+    /// The supplied identity is missing, not valid, or was not the one the
+    /// plane ran the call as.
+    IdentityRefused(String),
+    /// The plane did not answer which markings the identity is cleared for.
+    ClearanceUnknown(String),
 }
 
 impl DescribeError {
@@ -64,19 +75,133 @@ impl DescribeError {
             Self::NoModelRoute(_) => "describe_no_model_route",
             Self::CallFailed(_) => "describe_call_failed",
             Self::InvalidProposal(_) => "describe_invalid_proposal",
+            Self::IdentityRefused(_) => "describe_identity_refused",
+            Self::ClearanceUnknown(_) => "describe_clearance_unknown",
         }
     }
 }
 
 impl fmt::Display for DescribeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (Self::NoModelRoute(detail) | Self::CallFailed(detail) | Self::InvalidProposal(detail)) =
-            self;
+        let (Self::NoModelRoute(detail)
+        | Self::CallFailed(detail)
+        | Self::InvalidProposal(detail)
+        | Self::IdentityRefused(detail)
+        | Self::ClearanceUnknown(detail)) = self;
         write!(f, "{}: {detail}", self.code())
     }
 }
 
 impl std::error::Error for DescribeError {}
+
+/// The caller [`describe`] runs as: a source of bearer tokens, asked once per
+/// request because a session assertion is good for one request only. A scoped
+/// credential returns the same token each time.
+#[derive(Clone, Copy)]
+pub struct Identity<'a>(&'a (dyn Fn() -> Result<String, String> + Sync));
+
+impl<'a> Identity<'a> {
+    pub fn new(token: &'a (dyn Fn() -> Result<String, String> + Sync)) -> Self {
+        Self(token)
+    }
+
+    /// The next request's token. A blank one is refused, since the plane
+    /// would take a request without a bearer for the local operator.
+    fn token(self) -> Result<String, DescribeError> {
+        let token = (self.0)().map_err(DescribeError::IdentityRefused)?;
+        let token = token.trim();
+        if token.is_empty() || !token.bytes().all(|byte| byte.is_ascii_graphic()) {
+            return Err(DescribeError::IdentityRefused(
+                "the token is empty or not a bearer token".into(),
+            ));
+        }
+        Ok(token.into())
+    }
+}
+
+impl fmt::Debug for Identity<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Identity")
+    }
+}
+
+/// Connects as `identity`, or as the operator when none was supplied.
+async fn connect(
+    target: &str,
+    identity: Option<Identity<'_>>,
+) -> Result<GatewayClient, DescribeError> {
+    match identity {
+        None => connect_sekai(target).await,
+        Some(identity) => connect_sekai_with_token(target, Some(identity.token()?), None).await,
+    }
+    .map_err(|error| DescribeError::NoModelRoute(error.to_string()))
+}
+
+/// A refused bearer is the identity's failure, whichever call met it.
+fn call_error(
+    status: &tonic::Status,
+    otherwise: impl FnOnce(String) -> DescribeError,
+) -> DescribeError {
+    let detail = status.message().to_string();
+    if status.code() == tonic::Code::Unauthenticated {
+        DescribeError::IdentityRefused(detail)
+    } else {
+        otherwise(detail)
+    }
+}
+
+/// Drops every property `identity` is not cleared to read, and every link
+/// that names one: a link's columns, and by default its id, are property
+/// names. A link whose columns this draft does not hold goes too, because
+/// nothing here says how they are marked.
+async fn withhold_uncleared(
+    target: &str,
+    namespace: &str,
+    identity: Identity<'_>,
+    input: &mut DescribeInput,
+) -> Result<(), DescribeError> {
+    let markings: BTreeSet<String> = input
+        .object_types
+        .iter()
+        .flat_map(|object| &object.properties)
+        .filter_map(|property| property.marking.clone())
+        .collect();
+    let mut cleared = Vec::new();
+    if !markings.is_empty() {
+        cleared = SekaiServiceClient::new(connect(target, Some(identity)).await?)
+            .list_cleared_markings(ListClearedMarkingsRequest {
+                namespace: namespace.into(),
+                markings: markings.into_iter().collect(),
+            })
+            .await
+            .map_err(|status| call_error(&status, DescribeError::ClearanceUnknown))?
+            .into_inner()
+            .markings;
+    }
+    for object in &mut input.object_types {
+        object.properties.retain(|property| {
+            property
+                .marking
+                .as_ref()
+                .is_none_or(|marking| cleared.contains(marking))
+        });
+    }
+    let objects = &input.object_types;
+    input.link_types.retain(|link| {
+        objects
+            .iter()
+            .find(|object| object.id == link.from)
+            .is_some_and(|object| {
+                link.columns.iter().all(|column| {
+                    object
+                        .properties
+                        .iter()
+                        .any(|property| &property.name == column)
+                })
+            })
+    });
+    Ok(())
+}
 
 /// What `draft-report.json` records about the call under `describe`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -85,16 +210,25 @@ pub struct DescribeRecord {
     pub prompt_digest: String,
     pub request_id: String,
     pub plan_id: String,
+    /// The principal the plane ran the call as, when the caller supplied an
+    /// [`Identity`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requested_by: Option<String>,
 }
 
 /// Proposes text for every member the draft owns, through one governed call
-/// in `namespace`, and adds it to `draft` marked unreviewed.
+/// in `namespace`, and adds it to `draft` marked unreviewed. With an
+/// `identity`, only what that identity may read is sent and described.
 pub async fn describe(
     target: &str,
     namespace: &str,
+    identity: Option<Identity<'_>>,
     draft: &mut Draft,
 ) -> Result<DescribeRecord, DescribeError> {
-    let input = describe_input(draft).map_err(DescribeError::InvalidProposal)?;
+    let mut input = describe_input(draft).map_err(DescribeError::InvalidProposal)?;
+    if let Some(identity) = identity {
+        withhold_uncleared(target, namespace, identity, &mut input).await?;
+    }
     let spec = format!(
         "Drafted members:\n{}",
         serde_json::to_string_pretty(&input)
@@ -109,11 +243,7 @@ pub async fn describe(
             .finalize()
     );
     let request_id = format!("ontology-describe-{}", uuid::Uuid::new_v4().simple());
-    let mut client = ChiseiServiceClient::new(
-        connect_sekai(target)
-            .await
-            .map_err(|error| DescribeError::NoModelRoute(error.to_string()))?,
-    );
+    let mut client = ChiseiServiceClient::new(connect(target, identity).await?);
     let plan = plan_execution(
         &mut client,
         ExecutionInput {
@@ -128,7 +258,13 @@ pub async fn describe(
         },
     )
     .await
-    .map_err(|status| DescribeError::NoModelRoute(status.message().to_string()))?;
+    .map_err(|status| call_error(&status, DescribeError::NoModelRoute))?;
+    // A plane without authentication ignores the bearer and runs as itself.
+    if identity.is_some() && matches!(plan.planning_actor.as_str(), "" | "local" | "anonymous") {
+        return Err(DescribeError::IdentityRefused(
+            "the plane did not run the call as the supplied identity".into(),
+        ));
+    }
     if !plan.executable {
         let why = if plan.warnings.is_empty() {
             "the plan is not executable".to_string()
@@ -142,10 +278,17 @@ pub async fn describe(
         prompt_digest,
         request_id,
         plan_id: plan.plan_id.clone(),
+        requested_by: identity.map(|_| plan.planning_actor.clone()),
     };
-    let response = execute_plan(&mut client, plan)
-        .await
-        .map_err(|error| DescribeError::CallFailed(error.to_string()))?;
+    if identity.is_some() {
+        client = ChiseiServiceClient::new(connect(target, identity).await?);
+    }
+    let response = execute_plan(&mut client, plan).await.map_err(|error| {
+        match error.downcast_ref::<tonic::Status>() {
+            Some(status) => call_error(status, |_| DescribeError::CallFailed(error.to_string())),
+            None => DescribeError::CallFailed(error.to_string()),
+        }
+    })?;
     let proposals = parse_proposals(&response.content).map_err(DescribeError::InvalidProposal)?;
     apply(draft, &input, &proposals, &record).map_err(DescribeError::InvalidProposal)?;
     Ok(record)
@@ -171,6 +314,9 @@ struct PropertyInput {
     declared_type: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     findings: Vec<String>,
+    /// Decides whether an identity may see the property; never sent.
+    #[serde(skip)]
+    marking: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -271,6 +417,9 @@ fn describe_input(draft: &Draft) -> Result<DescribeInput, String> {
                                 .and_then(|columns| columns.get(name.as_str()))
                                 .cloned()
                                 .unwrap_or_default(),
+                            marking: body["property_markings"]
+                                .get(&name)
+                                .map(|marking| marking.as_str().unwrap_or_default().into()),
                             name,
                         })
                         .collect(),
@@ -519,7 +668,19 @@ mod tests {
     struct FakeChisei {
         executable: bool,
         answer: String,
+        planning_actor: String,
         planned: Arc<Mutex<Vec<ExecutionInput>>>,
+        /// The bearer of every request, in order.
+        bearers: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl FakeChisei {
+        fn record_bearer<T>(&self, request: &Request<T>) {
+            if let Some(bearer) = request.metadata().get("authorization") {
+                let bearer = bearer.to_str().unwrap().to_string();
+                self.bearers.lock().unwrap().push(bearer);
+            }
+        }
     }
 
     #[tonic::async_trait]
@@ -528,6 +689,7 @@ mod tests {
             &self,
             request: Request<PlanExecutionRequest>,
         ) -> Result<Response<PlanExecutionResponse>, Status> {
+            self.record_bearer(&request);
             let input = request.into_inner().input.unwrap();
             self.planned.lock().unwrap().push(input.clone());
             Ok(Response::new(PlanExecutionResponse {
@@ -536,6 +698,7 @@ mod tests {
                     input: Some(input),
                     resolved_model: "fake/describer".into(),
                     executable: self.executable,
+                    planning_actor: self.planning_actor.clone(),
                     warnings: if self.executable {
                         Vec::new()
                     } else {
@@ -548,8 +711,9 @@ mod tests {
 
         async fn execute_plan_stream(
             &self,
-            _request: Request<ExecutePlanRequest>,
+            request: Request<ExecutePlanRequest>,
         ) -> Result<Response<tonic::codegen::BoxStream<ExecutePlanStreamEvent>>, Status> {
+            self.record_bearer(&request);
             let event = ExecutePlanStreamEvent {
                 response: Some(PlannedChatResponse {
                     content: self.answer.clone(),
@@ -649,7 +813,9 @@ mod tests {
         };
         let (target, server) = serve(chisei.clone()).await;
         let mut draft = draft_tree(&shipments(), None, &[]).unwrap();
-        let record = describe(&target, "erp-team", &mut draft).await.unwrap();
+        let record = describe(&target, "erp-team", None, &mut draft)
+            .await
+            .unwrap();
         server.abort();
 
         let planned = chisei.planned.lock().unwrap().clone();
@@ -736,10 +902,46 @@ mod tests {
             })
             .await;
             let mut draft = original.clone();
-            let error = describe(&target, "erp-team", &mut draft).await.unwrap_err();
+            let error = describe(&target, "erp-team", None, &mut draft)
+                .await
+                .unwrap_err();
             server.abort();
             assert_eq!(error.code(), "describe_invalid_proposal", "{error}");
             assert_eq!(draft, original, "{error}");
+        }
+    }
+
+    #[tokio::test]
+    async fn each_request_takes_a_fresh_token_and_an_ignored_one_stops_before_the_model() {
+        let original = draft_tree(&shipments(), None, &[]).unwrap();
+        for (planning_actor, bearers) in [
+            ("alice", &["Bearer token-1", "Bearer token-2"][..]),
+            ("local", &["Bearer token-1"]),
+        ] {
+            let chisei = FakeChisei {
+                executable: true,
+                answer: ANSWER.into(),
+                planning_actor: planning_actor.into(),
+                ..Default::default()
+            };
+            let (target, server) = serve(chisei.clone()).await;
+            let issued = Mutex::new(0);
+            let token = || {
+                let mut issued = issued.lock().unwrap();
+                *issued += 1;
+                Ok(format!("token-{issued}"))
+            };
+            let mut draft = original.clone();
+            let described =
+                describe(&target, "erp-team", Some(Identity::new(&token)), &mut draft).await;
+            server.abort();
+            assert_eq!(*chisei.bearers.lock().unwrap(), bearers);
+            if planning_actor == "alice" {
+                assert_eq!(described.unwrap().requested_by.as_deref(), Some("alice"));
+            } else {
+                assert_eq!(described.unwrap_err().code(), "describe_identity_refused");
+                assert_eq!(draft, original);
+            }
         }
     }
 

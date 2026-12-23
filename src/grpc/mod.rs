@@ -1007,6 +1007,8 @@ fn enterprise_namespace_method(method: &str) -> bool {
             | "PutOntologyHealthSchedule"
             | "DeleteOntologyHealthSchedule"
             | "GetSourceHealth"
+            // The caller's own marking clearance (#3598): namespace read.
+            | "ListClearedMarkings"
             // Source, discovery, decision-trend, and autonomy (#3552):
             // handlers keep the tenant and role checks.
             | "PutSource"
@@ -3708,6 +3710,7 @@ mod tests {
             "DryRunActionPolicy",
             "GetObjectSourceRecord",
             "ReadObjectSeries",
+            "ListClearedMarkings",
             "PutSource",
             "GetSource",
             "ListSources",
@@ -3720,7 +3723,11 @@ mod tests {
         ] {
             assert!(enterprise_namespace_method(method), "{method}");
         }
-        for method in ["GetObjectSourceRecord", "ReadObjectSeries"] {
+        for method in [
+            "GetObjectSourceRecord",
+            "ReadObjectSeries",
+            "ListClearedMarkings",
+        ] {
             assert_eq!(
                 rpc_namespace_action(method),
                 crate::enterprise::NamespaceAction::Read,

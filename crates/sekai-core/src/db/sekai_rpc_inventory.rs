@@ -414,6 +414,7 @@ mod tests {
             "RevokePurposeAuthorization",
             "PutClassificationLattice",
             "GetClassificationLattice",
+            "ListClearedMarkings",
             "SimulateObjectPolicyChange",
             "QueryCounterfactualView",
             "QueryObjectPolicyAudit",

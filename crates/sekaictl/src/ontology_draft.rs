@@ -35,6 +35,8 @@ use sekai_source_sdk::{
 };
 use sekai_types::classification_lattice::{ClassificationLattice, union_input_marking_tokens};
 
+use crate::ontology_describe::Identity;
+
 type BoxErr = Box<dyn std::error::Error + Send + Sync>;
 
 const DRAFT_REPORT_VERSION: &str = "sekai.ontology-draft-report/v1";
@@ -237,6 +239,9 @@ pub struct DraftOptions<'a> {
     /// Proposes descriptions and alternative names through one governed
     /// model call before anything is written.
     pub describe: bool,
+    /// Runs the `describe` calls as this identity instead of the operator.
+    /// The lattice read stays the operator's.
+    pub identity: Option<Identity<'a>>,
 }
 
 /// Loads a discovery file, optionally the namespace lattice for sensitive
@@ -249,6 +254,12 @@ pub async fn run(
     options: DraftOptions<'_>,
 ) -> Result<DraftOutcome, BoxErr> {
     let discovery = load_discovery(discovery_path).map_err(std::io::Error::other)?;
+    if options.identity.is_some() && !options.describe {
+        return Err(std::io::Error::other(
+            "an identity applies to the describe call only; pass --describe with it",
+        )
+        .into());
+    }
     let describe_namespace = match (options.describe, options.namespace) {
         (true, None) => {
             return Err(std::io::Error::other(
@@ -286,7 +297,10 @@ pub async fn run(
             ))
             .into());
         }
-        described = Some(crate::ontology_describe::describe(target, namespace, &mut draft).await?);
+        described = Some(
+            crate::ontology_describe::describe(target, namespace, options.identity, &mut draft)
+                .await?,
+        );
     }
     let mut outcome = write_outcome(out, &discovery, &decisions, &draft, options.update)
         .map_err(std::io::Error::other)?;

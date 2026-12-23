@@ -2328,6 +2328,18 @@
       "product_tier": "core"
     },
     {
+      "rpc": "ListClearedMarkings",
+      "kind": "persistent",
+      "surfaces": [
+        "sekai.object-security"
+      ],
+      "evidence": [
+        "tests/object_security_backend_conformance.rs"
+      ],
+      "durable_dependencies": [],
+      "product_tier": "core"
+    },
+    {
       "rpc": "QueryCounterfactualView",
       "kind": "query",
       "surfaces": [],

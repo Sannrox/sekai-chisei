@@ -5731,6 +5731,50 @@ async fn hierarchical_classifications_enforce_lattice_and_hide_denials() {
         .lattice
         .unwrap();
     assert_eq!(loaded.digest, stored.digest);
+    svc.create_object(with_named_principal(
+        CreateObjectRequest {
+            object: Some(Object {
+                id: "profile-cleared-carol".into(),
+                kind: "principal_profile".into(),
+                name: "carol".into(),
+                external_id: markings::principal_profile_external_id("carol"),
+                properties: HashMap::from([(
+                    markings::PRINCIPAL_CLASSIFICATION_CEILING_PROPERTY.into(),
+                    "confidential".into(),
+                )]),
+                ..Default::default()
+            }),
+            lease_precondition: None,
+        },
+        "root",
+    ))
+    .await
+    .unwrap();
+    let cleared = async |principal: &str, markings: &[&str]| {
+        svc.list_cleared_markings(with_named_principal(
+            ListClearedMarkingsRequest {
+                namespace: namespace.into(),
+                markings: markings.iter().map(|m| m.to_string()).collect(),
+            },
+            principal,
+        ))
+        .await
+        .map(|response| response.into_inner().markings)
+        .map_err(|status| status.code())
+    };
+    let asked = ["secret", "internal", "health", "unknown", "public"];
+    assert_eq!(
+        cleared("carol", &asked).await.unwrap(),
+        ["internal", "public"],
+        "dominated markings only; uncleared and unknown ones are left out alike"
+    );
+    assert!(cleared("mallory", &asked).await.unwrap().is_empty());
+    for refused in [&[][..], &["public", " "], &["public"; 101]] {
+        assert_eq!(
+            cleared("carol", refused).await,
+            Err(tonic::Code::InvalidArgument)
+        );
+    }
 
     for (id, marking) in [
         ("lattice-health", "health"),
@@ -37966,6 +38010,13 @@ async fn tenant_rpcs_refuse_another_tenants_namespace(svc: &SekaiServiceImpl) {
         svc.compare_definition_revisions(with_tenant_context(CompareDefinitionRevisionsRequest {
             namespace: ns(),
             ..Default::default()
+        }))
+    );
+    probe!(
+        "ListClearedMarkings",
+        svc.list_cleared_markings(with_tenant_context(ListClearedMarkingsRequest {
+            namespace: ns(),
+            markings: vec!["public".into()],
         }))
     );
     probe!(

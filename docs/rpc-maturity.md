@@ -276,6 +276,7 @@ Edit the fixture, then regenerate with
 | `SekaiService.RevokePurposeAuthorization` | `sekai.object-security` | yes | none | `experimental` |
 | `SekaiService.PutClassificationLattice` | `sekai.object-security` | yes | none | `experimental` |
 | `SekaiService.GetClassificationLattice` | `sekai.object-security` | yes | none | `experimental` |
+| `SekaiService.ListClearedMarkings` | `sekai.object-security` | yes | cli | `experimental` |
 | `SekaiService.QueryCounterfactualView` | `sekai.object-security` | yes | none | `experimental` |
 | `SekaiService.SimulateObjectPolicyChange` | `sekai.object-security` | yes | cli | `experimental` |
 | `SekaiService.QueryObjectPolicyAudit` | `sekai.object-security` | yes | none | `experimental` |

@@ -151,7 +151,7 @@ impl LoopServer {
         self.socket.to_str().expect("utf8 socket").to_string()
     }
 
-    fn sekaictl(&self, credential: Option<&str>, args: &[&str]) -> Output {
+    pub(crate) fn sekaictl(&self, credential: Option<&str>, args: &[&str]) -> Output {
         let mut command = Command::new(crate::sekaictl_bin());
         command
             .args(args)

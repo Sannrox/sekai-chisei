@@ -236,3 +236,13 @@ which belongs to no namespace and so has no tenant to authorize against:
 
 Tenant callers read object types through the namespace's published
 definition (`GetPublishedDefinitionRevision`, `ListSchemaTypes`) instead.
+
+## Added in #3598
+
+| RPC | Namespace from | Space action |
+| --- | --- | --- |
+| `ListClearedMarkings` | request | read |
+
+The answer covers the assertion's subject only and names only markings the
+request already named. `admitted_tenant_rpcs_refuse_another_tenants_namespace`
+covers the tenant refusal.

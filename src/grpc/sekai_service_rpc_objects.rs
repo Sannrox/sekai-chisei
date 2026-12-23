@@ -534,6 +534,50 @@ pub(super) async fn get_classification_lattice(
     }))
 }
 
+const MAX_CLEARED_MARKINGS: usize = 100;
+
+impl SekaiServiceImpl {
+    /// `ListClearedMarkings`: the caller asks about itself only, so it needs
+    /// namespace read rather than credential admin. Each marking is judged as
+    /// an object carrying it would be.
+    pub(super) async fn list_cleared_markings_rpc(
+        &self,
+        req: Request<ListClearedMarkingsRequest>,
+    ) -> Result<Response<ListClearedMarkingsResponse>, Status> {
+        let principals = caller_principals(&req);
+        require_authenticated(&principals)?;
+        let db = self.db.runtime();
+        let tenant_context = request_tenant_context(db, &req)?;
+        let ListClearedMarkingsRequest {
+            namespace,
+            markings,
+        } = req.into_inner();
+        if namespace.trim().is_empty() {
+            return Err(Status::invalid_argument("namespace is required"));
+        }
+        if markings.is_empty() || markings.len() > MAX_CLEARED_MARKINGS {
+            return Err(Status::invalid_argument(format!(
+                "name 1 to {MAX_CLEARED_MARKINGS} markings"
+            )));
+        }
+        // A blank marking means unmarked, which this check cannot answer.
+        if markings.iter().any(|marking| marking.trim().is_empty()) {
+            return Err(Status::invalid_argument("a marking is blank"));
+        }
+        enforce_namespace_tenant_context(db, tenant_context.as_ref(), &namespace, false)?;
+        check_team_namespace(db, &principals, &namespace, false)?;
+        let mut cleared = Vec::with_capacity(markings.len());
+        for marking in markings {
+            if rpc_actions::cleared_for_marking(self, &principals, &namespace, &marking)? {
+                cleared.push(marking);
+            }
+        }
+        Ok(Response::new(ListClearedMarkingsResponse {
+            markings: cleared,
+        }))
+    }
+}
+
 /// Rebuild a namespace's objects as of a past time and compare each
 /// principal's view under the rules in effect then with the candidate rules.
 /// Read-only and recorded as a decision. Rules changed after `as_of_ms` fail

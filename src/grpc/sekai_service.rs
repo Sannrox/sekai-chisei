@@ -309,6 +309,7 @@ impl SekaiService for SekaiServiceImpl {
         heartbeat_agent_turn_claim => heartbeat_agent_turn_claim_rpc(HeartbeatAgentTurnClaimRequest) -> HeartbeatAgentTurnClaimResponse;
         ack_agent_turn => ack_agent_turn_rpc(AckAgentTurnRequest) -> AckAgentTurnResponse;
         append_agent_turn_transcript => append_agent_turn_transcript_rpc(AppendAgentTurnTranscriptRequest) -> AppendAgentTurnTranscriptResponse;
+        list_cleared_markings => list_cleared_markings_rpc(ListClearedMarkingsRequest) -> ListClearedMarkingsResponse;
         disable_source => disable_source_rpc(DisableSourceRequest) -> DisableSourceResponse;
         register_runtime_fleet_key => register_runtime_fleet_key_rpc(RegisterRuntimeFleetKeyRequest) -> RegisterRuntimeFleetKeyResponse;
         get_runtime_fleet_key => get_runtime_fleet_key_rpc(GetRuntimeFleetKeyRequest) -> GetRuntimeFleetKeyResponse;

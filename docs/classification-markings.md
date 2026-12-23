@@ -41,6 +41,12 @@ Dominance is reachability from the marking to the caller’s sealed ceiling.
   interpreted in the object’s namespace lattice. Do not reuse a custom token
   name across lattices unless the same clearance is intended.
 
+A caller with namespace read asks which markings it is cleared for through
+`ListClearedMarkings` (`experimental` too). It names 1 to 100 markings and gets
+back those it may read, each judged as an object carrying it would be. An
+uncleared marking and one the lattice does not know are left out alike, and
+the answer is only ever about the caller itself.
+
 SQLite and PostgreSQL both store the lattice (#1321), and reads, search and
 transform markings consult it the same way on either backend.
 

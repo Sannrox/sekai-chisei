@@ -344,7 +344,7 @@ leaves nothing behind.
 ## Draft a definition tree from a source discovery
 
 ```sh
-sekaictl ontology draft --discovery <file> --out <dir> [--update] [--namespace <ns>] [--describe] [--target <url-or-socket>]
+sekaictl ontology draft --discovery <file> --out <dir> [--update] [--namespace <ns>] [--describe [--credential-file <file>]] [--target <url-or-socket>]
 ```
 
 Writes a definition tree in the export layout from one
@@ -390,6 +390,31 @@ optional.
   `describe_call_failed`; an answer that does not parse, names a member or
   property the draft lacks, or holds refused text with
   `describe_invalid_proposal`. Each leaves the tree untouched.
+
+By default the call runs as the operator. `--credential-file <file>` runs it
+as the principal of the scoped credential in that file. `SEKAI_CREDENTIAL` does
+not do this: over the local socket it is not read, and the run is the
+operator's. With the file:
+
+- A property whose marking that principal is not cleared for is left out of
+  the model input and gets no proposal. So is a link on such a property,
+  because the link names it, and a link from a type a `keep` decision
+  withholds, because the draft does not hold that type's markings.
+- The `describe` block also records the principal as `requested_by`.
+- An empty, unreadable or refused credential, or a plane that runs without
+  authentication, fails with `describe_identity_refused`. Describe never
+  falls back to the operator.
+- The plane answers which markings are cleared through `ListClearedMarkings`,
+  which is `experimental` (see [RPC maturity](rpc-maturity.md)): the plane
+  needs `SEKAI_EXPERIMENTAL_RPCS=1`. Without an answer the run fails with
+  `describe_clearance_unknown`. A draft with no marked property does not ask.
+- Reading the lattice to mark `possibly_sensitive` columns stays an operator
+  read.
+
+The file is read again for each request. A session assertion is good for one
+request only, so a service that acts for a user's session calls the library
+entry point `ontology_describe::describe` with an `Identity` that issues a
+fresh one each time.
 
 A redraft rewrites the members it owns, so text in them is proposed again
 with `--describe` or dropped without it. Record a `keep` decision for a member

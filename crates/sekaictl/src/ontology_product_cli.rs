@@ -42,7 +42,7 @@ pub fn usage() -> &'static str {
     "sekaictl ontology <inspect|apply|export|import|draft|find|seed|run|first-run|context|expand|explain|lint> ...\n  \
      sekaictl ontology export --namespace <ns> --out <dir> [--target <url-or-socket>]\n  \
      sekaictl ontology import --namespace <ns> --dir <dir> --source-commit <sha> [--target <url-or-socket>]\n  \
-     sekaictl ontology draft --discovery <file> --out <dir> [--namespace <ns>] [--update] [--describe] [--target <url-or-socket>]\n  \
+     sekaictl ontology draft --discovery <file> --out <dir> [--namespace <ns>] [--update] [--describe [--credential-file <file>]] [--target <url-or-socket>]\n  \
      sekaictl ontology find --namespace <ns> --name <name> [--target <url-or-socket>]\n  \
      sekaictl ontology apply --file <domain.json> [--target <url-or-socket>]\n  \
      sekaictl ontology seed --file <seed.json> [--target <url-or-socket>]\n  \
@@ -1165,6 +1165,18 @@ pub async fn run_ontology_product_command(args: Vec<String>) -> Result<(), BoxEr
             let discovery = require_flag(rest, "--discovery").map_err(std::io::Error::other)?;
             let out = require_flag(rest, "--out").map_err(std::io::Error::other)?;
             let namespace = flag_value(rest, "--namespace");
+            // Given without a file is an error, never a run as the operator.
+            let credential_file = if rest.iter().any(|arg| arg.starts_with("--credential-file")) {
+                Some(require_flag(rest, "--credential-file").map_err(std::io::Error::other)?)
+            } else {
+                None
+            };
+            // Read again for every request, so a refreshed file takes effect.
+            let token = || {
+                let path = credential_file.as_deref().unwrap_or_default();
+                std::fs::read_to_string(path)
+                    .map_err(|_| format!("credential file {path} is unreadable"))
+            };
             let outcome = crate::ontology_draft::run(
                 &target_from_args(rest),
                 Path::new(&discovery),
@@ -1173,6 +1185,9 @@ pub async fn run_ontology_product_command(args: Vec<String>) -> Result<(), BoxEr
                     namespace: namespace.as_deref(),
                     update: rest.iter().any(|flag| flag == "--update"),
                     describe: rest.iter().any(|flag| flag == "--describe"),
+                    identity: credential_file
+                        .is_some()
+                        .then(|| crate::ontology_describe::Identity::new(&token)),
                 },
             )
             .await?;
@@ -1185,6 +1200,9 @@ pub async fn run_ontology_product_command(args: Vec<String>) -> Result<(), BoxEr
                     described.plan_id,
                     described.prompt_digest
                 );
+                if let Some(principal) = &described.requested_by {
+                    println!("requested by {principal}");
+                }
             }
             for path in &outcome.removed {
                 println!("removed {path}");
