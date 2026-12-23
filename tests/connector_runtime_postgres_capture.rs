@@ -46,7 +46,12 @@ use sekai_source_sdk::{
     POSTGRES_CAPTURE_CONNECTOR, PlaneView, SourceConfig, SyncNote, object_id_for,
 };
 
-use crate::connector_runtime_effects::{LEASE, NS, PRINCIPAL, Plane, plane_with};
+use crate::connector_runtime_effects::{NS, PRINCIPAL, Plane, plane_with};
+
+/// Long enough that a busy machine never loses a sync's claim: a page here
+/// runs a child against a real server, and no capture test waits for a
+/// lease to end.
+pub(crate) const LEASE: Duration = Duration::from_secs(30);
 
 /// The test server, its CA and the built child.
 struct Server {
@@ -134,7 +139,7 @@ impl Server {
     }
 }
 
-fn unique(prefix: &str) -> String {
+pub(crate) fn unique(prefix: &str) -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -142,7 +147,7 @@ fn unique(prefix: &str) -> String {
     format!("{prefix}_{}_{nanos}", std::process::id())
 }
 
-fn descriptor() -> ProposedSourceTypeDescriptor {
+pub(crate) fn descriptor() -> ProposedSourceTypeDescriptor {
     ProposedSourceTypeDescriptor::prepare("orders-db", "Order", "orders-v1").unwrap()
 }
 
@@ -172,16 +177,16 @@ fn spec(server: &Server, slot: &str, publication: &str) -> SourceSpec {
 
 /// Every page the runtime read, in order.
 #[derive(Debug, Clone)]
-enum Read {
+pub(crate) enum Read {
     Snapshot(GenerationSnapshotPage),
     Changes(ChangeFeedPage),
 }
 
-type Log = Arc<Mutex<Vec<Read>>>;
+pub(crate) type Log = Arc<Mutex<Vec<Read>>>;
 
 /// How a test runtime dies.
 #[derive(Debug, Clone, Copy)]
-enum Dies {
+pub(crate) enum Dies {
     Never,
     /// Before it reads snapshot page `n + 1`.
     AfterPages(usize),
@@ -190,10 +195,10 @@ enum Dies {
 }
 
 /// The real connector, recording its pages, and dying as `dies` says.
-struct Recording {
-    inner: Box<dyn Connector + Send>,
-    log: Log,
-    dies: Dies,
+pub(crate) struct Recording {
+    pub(crate) inner: Box<dyn Connector + Send>,
+    pub(crate) log: Log,
+    pub(crate) dies: Dies,
 }
 
 impl Connector for Recording {
@@ -302,7 +307,7 @@ async fn serving(server: &Server, slot: &str, publication: &str) -> Plane {
 }
 
 /// Runs sync `round` of the Source on `runtime`.
-async fn sync(plane: &Plane, runtime: &Runtime, round: i64) -> Result<(), SyncFailure> {
+pub(crate) async fn sync(plane: &Plane, runtime: &Runtime, round: i64) -> Result<(), SyncFailure> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -318,7 +323,7 @@ async fn sync(plane: &Plane, runtime: &Runtime, round: i64) -> Result<(), SyncFa
 }
 
 /// The Source as the plane holds it.
-fn source_of(plane: &Plane) -> Source {
+pub(crate) fn source_of(plane: &Plane) -> Source {
     plane.db.get_source(NS, "orders").unwrap().unwrap()
 }
 
@@ -352,7 +357,7 @@ fn retained_log(source: &Source, slot: &str) -> Option<i64> {
 }
 
 /// The plane's live orders as `id` to `name`, for ids up to `up_to`.
-fn plane_rows(plane: &Plane, up_to: u64) -> BTreeMap<String, String> {
+pub(crate) fn plane_rows(plane: &Plane, up_to: u64) -> BTreeMap<String, String> {
     (1..=up_to)
         .filter_map(|id| {
             let object = plane
@@ -369,24 +374,28 @@ fn plane_rows(plane: &Plane, up_to: u64) -> BTreeMap<String, String> {
 
 /// What the runtime read as ADR 0118 capture events: the snapshot at its
 /// hand-off position, then each transaction's changes at its commit.
-fn events(log: &[Read]) -> Vec<CaptureEvent> {
-    let lsn = |value: u64| format!("{:X}/{:X}", value >> 32, value & 0xFFFF_FFFF);
+/// `handoff` gives the position in a hand-off cursor, and `commit` the one
+/// of a record version's transaction, each in the family's text.
+pub(crate) fn events(
+    log: &[Read],
+    handoff: impl Fn(&str) -> String,
+    mut commit: impl FnMut(&str) -> String,
+) -> Vec<CaptureEvent> {
     let mut events = Vec::new();
     let mut open: Option<String> = None;
     for read in log {
         match read {
             Read::Snapshot(page) if page.complete => {
-                let position = page.proposed_next_cursor.strip_prefix("pg1/").unwrap();
                 events.push(CaptureEvent::Snapshot {
                     generation: 1,
-                    position: lsn(position.parse().unwrap()),
+                    position: handoff(&page.proposed_next_cursor),
                 });
             }
             Read::Snapshot(_) => {}
             Read::Changes(page) => {
                 for record in &page.records {
-                    let (commit, _) = record.source_version.split_once('.').unwrap();
-                    let commit = lsn(commit.parse().unwrap());
+                    let (transaction, _) = record.source_version.split_once('.').unwrap();
+                    let commit = commit(transaction);
                     if open.as_ref() != Some(&commit) {
                         if let Some(previous) = open.replace(commit.clone()) {
                             events.push(CaptureEvent::TransactionEnd {
@@ -553,7 +562,7 @@ fn plane_text(plane: &Plane, extra: &[&str]) -> String {
 
 /// The Source's credential is absent from plane records, failure reasons
 /// and the extra log lines the runtime produced.
-fn assert_credential_absent(plane: &Plane, credential: &str, extra: &[&str]) {
+pub(crate) fn assert_credential_absent(plane: &Plane, credential: &str, extra: &[&str]) {
     assert!(
         !credential.is_empty(),
         "the scan needs a non-empty credential"
@@ -618,11 +627,20 @@ async fn postgres_capture_snapshot_resumes_and_hands_off_to_the_feed() {
     assert_eq!(plane_rows(&plane, 2000), server.rows(&table));
 
     let read = log.lock().unwrap().clone();
+    let lsn = |value: &str| {
+        let value: u64 = value.parse().unwrap();
+        format!("{:X}/{:X}", value >> 32, value & 0xFFFF_FFFF)
+    };
+    let events = events(
+        &read,
+        |cursor| lsn(cursor.strip_prefix("pg1/").unwrap()),
+        lsn,
+    );
     let summary = assert_change_capture(
         PositionFamily::PostgresLsn,
         &BTreeMap::from([("Order".into(), vec!["id".into()])]),
         None,
-        &events(&read),
+        &events,
     )
     .unwrap();
     assert_eq!((summary.generations, summary.transactions), (1, 5));

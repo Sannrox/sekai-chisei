@@ -42,3 +42,8 @@ jobs:
       # Main writes this cache from reviewed code, and the job publishes nothing.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2 # zizmor: ignore[cache-poisoning]
       - run: bash scripts/postgres-conformance.sh
+      # The other capture family, here because it reuses this job's build
+      # (#3597). It reports even when a PostgreSQL suite failed.
+      - name: MySQL change capture
+        if: ${{ !cancelled() }}
+        run: bash scripts/mysql-conformance.sh

@@ -28,22 +28,23 @@
 //! confirm-only-what-was-committed rule.
 
 use std::collections::BTreeMap;
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bytes::BytesMut;
-use native_tls::{Certificate, Protocol, TlsConnector, TlsStream};
+use native_tls::TlsStream;
 use postgres_protocol::authentication::sasl::{self, ChannelBinding, ScramSha256};
 use postgres_protocol::message::frontend;
 use serde::Deserialize;
 
-use crate::output::Line;
+pub use crate::link::{Refusal, SETUP_TIMEOUT};
+use crate::link::{bound_setup, emit, is_timeout, secure};
+use crate::output;
 use crate::replication::{Change, Decoder, Frame, MAX_MESSAGE_BYTES};
 
-/// How long a setup step (TLS, authentication, a query) may wait for the
-/// server.
-pub const SETUP_TIMEOUT: Duration = Duration::from_secs(30);
+/// This family's output line; a position is a log position.
+type Line = output::Line<u64>;
 
 /// How long the stream may be silent outside a transaction before a page
 /// counts as caught up.
@@ -99,16 +100,6 @@ pub struct Settings {
     pub slot_recorded: bool,
 }
 
-/// Why the session stopped, by name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Refusal(pub &'static str);
-
-impl From<crate::replication::DecodeError> for Refusal {
-    fn from(error: crate::replication::DecodeError) -> Self {
-        Self(error.reason())
-    }
-}
-
 /// One authenticated replication session.
 pub struct Session {
     stream: TlsStream<TcpStream>,
@@ -131,10 +122,7 @@ enum Incoming {
 /// database by the runtime.
 pub fn connect(socket: TcpStream, settings: &Settings, password: &str) -> Result<Session, Refusal> {
     names_are_plain(settings)?;
-    socket
-        .set_read_timeout(Some(SETUP_TIMEOUT))
-        .and_then(|()| socket.set_write_timeout(Some(SETUP_TIMEOUT)))
-        .map_err(|_| Refusal("connection_closed"))?;
+    bound_setup(&socket)?;
     let mut socket = socket;
     let mut request = BytesMut::new();
     frontend::ssl_request(&mut request);
@@ -148,16 +136,7 @@ pub fn connect(socket: TcpStream, settings: &Settings, password: &str) -> Result
     if reply[0] != b'S' {
         return Err(Refusal("tls_refused"));
     }
-    let mut builder = TlsConnector::builder();
-    builder.min_protocol_version(Some(Protocol::Tlsv12));
-    if let Some(pem) = &settings.ca_pem {
-        let ca = Certificate::from_pem(pem.as_bytes()).map_err(|_| Refusal("invalid_ca"))?;
-        builder.add_root_certificate(ca);
-    }
-    let connector = builder.build().map_err(|_| Refusal("tls_unavailable"))?;
-    let stream = connector
-        .connect(&settings.server_name, socket)
-        .map_err(|_| Refusal("tls_handshake_failed"))?;
+    let stream = secure(socket, &settings.server_name, settings.ca_pem.as_deref())?;
     let mut session = Session {
         stream,
         buf: BytesMut::new(),
@@ -793,13 +772,6 @@ impl Session {
     }
 }
 
-fn emit(out: &mut impl Write, line: &Line) -> Result<(), Refusal> {
-    let text = line.encode()?;
-    out.write_all(text.as_bytes())
-        .and_then(|()| out.flush())
-        .map_err(|_| Refusal("output_closed"))
-}
-
 /// Slot and publication names go into replication commands unquoted, so
 /// only plain lowercase identifiers are accepted.
 fn names_are_plain(settings: &Settings) -> Result<(), Refusal> {
@@ -815,10 +787,6 @@ fn names_are_plain(settings: &Settings) -> Result<(), Refusal> {
     } else {
         Err(Refusal("invalid_config"))
     }
-}
-
-fn is_timeout(error: &io::Error) -> bool {
-    matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
 }
 
 fn auth_kind(payload: &[u8]) -> Result<i32, Refusal> {

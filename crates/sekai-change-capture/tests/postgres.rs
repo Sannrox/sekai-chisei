@@ -585,11 +585,11 @@ fn postgres_check_runs_in_the_sandboxed_child_on_the_inherited_socket() {
 
     let (code, text) = run(&publication);
     assert_eq!(code, Some(sekai_change_capture::EXIT_OK), "{text}");
-    assert_eq!(Line::parse(text.trim()).unwrap(), Line::Checked);
+    assert_eq!(Line::<u64>::parse(text.trim()).unwrap(), Line::Checked);
     let (code, text) = run("cc_no_such_pub");
     assert_eq!(code, Some(sekai_change_capture::EXIT_REFUSED), "{text}");
     assert_eq!(
-        Line::parse(text.trim()).unwrap(),
+        Line::<u64>::parse(text.trim()).unwrap(),
         Line::Refused {
             reason: "publication_missing".into()
         }

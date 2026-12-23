@@ -160,6 +160,8 @@ mikura-host = { git = "https://github.com/Sannrox/mikura", tag = "v0.7.0" }
 sekai-parquet-export = { version = "1.0.0", path = "crates/sekai-parquet-export" }
 sekaictl = { version = "4.0.0", path = "crates/sekaictl" }
 tempfile = "3"
+# The admin session of the MySQL capture tests.
+mysql = { version = "28", default-features = false, features = ["minimal-rust", "native-tls"] }
 # Self-signed certificates for the HTTP projection TLS test (#3172).
 rcgen = { version = "0.13", default-features = false, features = ["crypto", "pem", "ring"] }
 opentelemetry = { version = "0.32", default-features = false, features = ["trace"] }
