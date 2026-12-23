@@ -163,7 +163,7 @@ tempfile = "3"
 # The admin session of the MySQL capture tests.
 mysql = { version = "28", default-features = false, features = ["minimal-rust", "native-tls"] }
 # Self-signed certificates for the HTTP projection TLS test (#3172).
-rcgen = { version = "0.13", default-features = false, features = ["crypto", "pem", "ring"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
 opentelemetry = { version = "0.32", default-features = false, features = ["trace"] }
 opentelemetry_sdk = { version = "0.32", default-features = false, features = ["trace"] }
 tracing-opentelemetry = { version = "0.33", default-features = false }
