@@ -543,6 +543,7 @@ fn statements_that_leave_the_rows_alone_do_not_stop_the_feed() {
     let server = Server::from_env();
     let (table, copy) = (unique("alone"), unique("copy"));
     let mut admin = server.admin();
+    let tagged = admin.server_version() >= (8, 3, 0);
     admin
         .query_drop(format!("CREATE TABLE {table} (id INT PRIMARY KEY, n INT)"))
         .unwrap();
@@ -567,7 +568,12 @@ fn statements_that_leave_the_rows_alone_do_not_stop_the_feed() {
         "ROLLBACK TO s".into(),
         format!("INSERT INTO {table} VALUES (3, 3)"),
         "COMMIT".into(),
-        "SET SESSION gtid_next = 'AUTOMATIC:sekai_tag'".into(),
+        // MySQL 8.0 has no tagged transactions.
+        if tagged {
+            "SET SESSION gtid_next = 'AUTOMATIC:sekai_tag'".into()
+        } else {
+            "DO 0".into()
+        },
         format!("UPDATE {table} SET n = 5 WHERE id = 1"),
     ] {
         admin
@@ -582,7 +588,7 @@ fn statements_that_leave_the_rows_alone_do_not_stop_the_feed() {
         .collect();
     assert_eq!(ids, [("1", "4"), ("3", "4"), ("1", "5")]);
     // A position with a tagged transaction reads on from it.
-    assert!(ends.last().unwrap().contains(":sekai_tag:1"));
+    assert_eq!(ends.last().unwrap().contains(":sekai_tag:1"), tagged);
     admin
         .query_drop(format!("DELETE FROM {table} WHERE id = 1"))
         .unwrap();
@@ -669,7 +675,7 @@ fn check_names_what_the_database_lacks() {
     let user = unique("u").chars().take(32).collect::<String>();
     let created: mysql::Row = admin
         .query_first(format!(
-            "CREATE USER '{user}' IDENTIFIED BY RANDOM PASSWORD"
+            "CREATE USER '{user}' IDENTIFIED WITH caching_sha2_password BY RANDOM PASSWORD"
         ))
         .unwrap()
         .unwrap();
