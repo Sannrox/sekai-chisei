@@ -53,7 +53,9 @@ pub(super) async fn send_upstream_with_resilience(
                     && attempt < runtime.resilience.upstream_connect_retries
                     && retry.is_some() =>
             {
-                request = retry.expect("retry availability was checked");
+                #[expect(clippy::expect_used, reason = "the match guard checked `retry`")]
+                let next = retry.expect("retry availability was checked");
+                request = next;
                 let multiplier = 1u32.checked_shl(attempt.min(10)).unwrap_or(u32::MAX);
                 tokio::time::sleep(Duration::from_millis(25) * multiplier).await;
             }

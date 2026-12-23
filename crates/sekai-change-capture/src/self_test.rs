@@ -30,6 +30,10 @@ pub fn unavailable(reason: &str) -> Value {
 }
 
 #[cfg(target_os = "linux")]
+#[expect(
+    unsafe_code,
+    reason = "the self-test makes the raw system calls the sandbox must refuse"
+)]
 mod imp {
     use std::ffi::CString;
 
@@ -114,6 +118,7 @@ mod imp {
         refused(unsafe { libc::syscall(libc::SYS_io_uring_setup, 1, params.as_mut_ptr()) })
     }
 
+    #[expect(clippy::expect_used, reason = "the formatted path has no nul byte")]
     fn write_refused() -> bool {
         let path = CString::new(format!(
             "/tmp/sekai-change-capture-self-test-{}",

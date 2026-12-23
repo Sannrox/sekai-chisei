@@ -71,7 +71,8 @@ impl ProcessPlane {
             Self::Sekai | Self::Chisei => {
                 let sources = CombinedStoreSources::from_env(default_sqlite_path)?;
                 crate::combined_stores::open_owned_layout(
-                    self.store_role().expect("owned plane"),
+                    self.store_role()
+                        .ok_or("the combined plane owns both store roles")?,
                     sources,
                 )
             }

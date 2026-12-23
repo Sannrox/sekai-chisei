@@ -156,6 +156,10 @@ impl OntologyRegistry {
 
     /// Stable content revision for an immutable ontology snapshot. It is a
     /// projection identifier, not a persisted database revision.
+    #[expect(
+        clippy::expect_used,
+        reason = "a derived serializer with string keys cannot fail"
+    )]
     pub fn revision(&self) -> String {
         let content = serde_json::to_vec(&(self.classes(), self.relations()))
             .expect("ontology definitions are serializable");

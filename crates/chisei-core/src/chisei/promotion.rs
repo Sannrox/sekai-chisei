@@ -96,18 +96,11 @@ impl CandidateStore {
     }
 
     pub fn upsert(&self, candidate: Candidate) {
-        self.candidates
-            .lock()
-            .expect("candidate store poisoned")
-            .insert(candidate.id.clone(), candidate);
+        sekai_types::locks::lock(&self.candidates).insert(candidate.id.clone(), candidate);
     }
 
     pub fn get(&self, id: &str) -> Option<Candidate> {
-        self.candidates
-            .lock()
-            .expect("candidate store poisoned")
-            .get(id)
-            .cloned()
+        sekai_types::locks::lock(&self.candidates).get(id).cloned()
     }
 
     /// Atomically set `id`'s status to `new_status` iff its *current* status is
@@ -122,7 +115,7 @@ impl CandidateStore {
         expected_status: &str,
         new_status: &str,
     ) -> Option<Candidate> {
-        let mut candidates = self.candidates.lock().expect("candidate store poisoned");
+        let mut candidates = sekai_types::locks::lock(&self.candidates);
         let current = candidates.get(id)?;
         if current.status != expected_status {
             return None;
@@ -145,7 +138,7 @@ impl CandidateStore {
         duplicate: impl Fn(&Candidate) -> bool,
         stale: impl Fn(&Candidate) -> bool,
     ) -> bool {
-        let mut candidates = self.candidates.lock().expect("candidate store poisoned");
+        let mut candidates = sekai_types::locks::lock(&self.candidates);
         let pending = |c: &&mut Candidate| c.status == STATUS_PROPOSED;
         if candidates
             .values_mut()
@@ -164,10 +157,7 @@ impl CandidateStore {
     }
 
     pub fn list(&self) -> Vec<Candidate> {
-        let mut out: Vec<Candidate> = self
-            .candidates
-            .lock()
-            .expect("candidate store poisoned")
+        let mut out: Vec<Candidate> = sekai_types::locks::lock(&self.candidates)
             .values()
             .cloned()
             .collect();

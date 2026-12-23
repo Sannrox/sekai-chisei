@@ -796,6 +796,7 @@ fn require_sha256(field: &str, value: &str) -> Result<(), ArtifactError> {
     }
 }
 
+#[expect(clippy::expect_used, reason = "HMAC accepts a key of any length")]
 fn opaque_hash(key: &[u8; 32], value: &str) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("SHA-256 accepts 32-byte HMAC keys");
     mac.update(value.as_bytes());

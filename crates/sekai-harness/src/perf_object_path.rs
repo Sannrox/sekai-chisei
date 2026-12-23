@@ -765,6 +765,10 @@ fn scan_limit(dataset_size: usize) -> ObjectSetCostLimit {
     }
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "the harness passes fixed ASCII principals"
+)]
 fn with_principal<T>(payload: T, principal: &str) -> Request<T> {
     let mut req = Request::new(payload);
     req.metadata_mut().insert(

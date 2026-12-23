@@ -422,7 +422,7 @@ pub fn compute_request_digest_with_envelope(
     let envelope_id = autonomous_envelope_id.trim();
     if !envelope_id.is_empty() {
         body.as_object_mut()
-            .expect("request digest body is an object")
+            .ok_or("request digest body is not an object")?
             .insert(
                 "autonomous_envelope_id".into(),
                 serde_json::Value::String(envelope_id.to_string()),

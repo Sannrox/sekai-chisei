@@ -210,7 +210,7 @@ impl AttestationBundle {
         let signature = signing_key.sign(&self.signing_bytes()?);
         self.signature
             .as_mut()
-            .expect("signature metadata exists")
+            .ok_or("signature metadata is missing")?
             .value = encode_hex(&signature.to_bytes());
         Ok(())
     }

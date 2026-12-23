@@ -110,10 +110,7 @@ impl ChiseiServiceImpl {
     ) -> Result<tonic::codegen::BoxStream<ExecutePlanStreamEvent>, Status> {
         self.require_in_process_namespace_policy()?;
         let mut plan = {
-            let mut plans = self
-                .planned_executions
-                .lock()
-                .expect("planned executions poisoned");
+            let mut plans = sekai_types::locks::lock(&self.planned_executions);
             prune_cached_plans(&mut plans);
             let cached = plans
                 .get(&requested_plan.plan_id)
@@ -152,10 +149,7 @@ impl ChiseiServiceImpl {
             Ok(()) => {}
             Err(crate::sekai::delegating_principal::DelegatorApplyError::Refused(reason)) => {
                 {
-                    let mut plans = self
-                        .planned_executions
-                        .lock()
-                        .expect("planned executions poisoned");
+                    let mut plans = sekai_types::locks::lock(&self.planned_executions);
                     plans.remove(&requested_plan.plan_id);
                 }
                 record_failed_operation_on(self.db.runtime(), &plan, &actor, reason.as_str())
@@ -167,10 +161,7 @@ impl ChiseiServiceImpl {
             }
         }
         {
-            let mut plans = self
-                .planned_executions
-                .lock()
-                .expect("planned executions poisoned");
+            let mut plans = sekai_types::locks::lock(&self.planned_executions);
             plans
                 .remove(&requested_plan.plan_id)
                 .ok_or(Status::not_found("execution plan not found"))?;
@@ -1305,7 +1296,7 @@ fn record_evolve_task_on(
     if task.request_id.is_empty() {
         return Ok(());
     }
-    let mut history = evolve_history.lock().expect("evolve history poisoned");
+    let mut history = sekai_types::locks::lock(evolve_history);
     let entry = history
         .entry(task.request_id.to_string())
         .or_insert_with(|| crate::chisei::evolve::TaskRecord {

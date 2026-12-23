@@ -134,17 +134,14 @@ impl DomainAdminSurface {
     }
 
     pub fn grant_role(&self, tenant_id: &str, subject: &str, role: AdminRole) {
-        self.roles
-            .write()
-            .unwrap()
-            .insert((tenant_id.into(), subject.into()), role);
+        sekai_types::locks::write(&self.roles).insert((tenant_id.into(), subject.into()), role);
         if matches!(role, AdminRole::Owner | AdminRole::Admin) {
             self.invitations.seed_owner(tenant_id, subject);
         }
     }
 
     pub fn audit_log(&self) -> Vec<DomainAdminAudit> {
-        self.audit.read().unwrap().clone()
+        sekai_types::locks::read(&self.audit).clone()
     }
 
     fn require_role(
@@ -159,10 +156,7 @@ impl DomainAdminSurface {
         {
             return Err(DomainAdminError::CrossTenant);
         }
-        let role = self
-            .roles
-            .read()
-            .unwrap()
+        let role = sekai_types::locks::read(&self.roles)
             .get(&(tenant_id.into(), subject.clone()))
             .copied()
             .ok_or(DomainAdminError::Unauthorized)?;
@@ -173,7 +167,7 @@ impl DomainAdminSurface {
     }
 
     fn audit(&self, actor: &str, tenant_id: &str, action: &str, target: &str, result: &str) {
-        self.audit.write().unwrap().push(DomainAdminAudit {
+        sekai_types::locks::write(&self.audit).push(DomainAdminAudit {
             actor: actor.into(),
             tenant_id: tenant_id.into(),
             action: action.into(),

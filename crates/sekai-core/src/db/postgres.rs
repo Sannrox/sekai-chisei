@@ -2324,6 +2324,10 @@ pub struct ScratchDatabase {
     url: String,
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "conformance-test fixture; a missing test server must fail the test"
+)]
 impl ScratchDatabase {
     pub fn create() -> Self {
         let admin_url = std::env::var("SEKAI_TEST_POSTGRES_URL")

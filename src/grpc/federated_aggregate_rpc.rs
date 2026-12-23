@@ -522,7 +522,8 @@ impl SekaiServiceImpl {
         if let Err(reason) = rules::coverage(allowance, namespace, query) {
             return Ok(Err(reason));
         }
-        let record = record.expect("coverage needs an allowance");
+        let record = record
+            .ok_or_else(|| Status::unavailable("federated aggregate allowance unavailable"))?;
         // The schema's restricted classification holds whatever the
         // allowance names: the federation principal may not query such a
         // property, as no ordinary reader may.

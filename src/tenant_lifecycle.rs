@@ -146,23 +146,18 @@ impl TenantLifecycleController {
     }
 
     pub fn grant_admin(&self, tenant_id: &str, subject: &str) {
-        self.admins
-            .write()
-            .unwrap()
-            .insert((tenant_id.into(), subject.into()));
+        sekai_types::locks::write(&self.admins).insert((tenant_id.into(), subject.into()));
     }
 
     pub fn seed_records(&self, tenant_id: &str, store: LifecycleStore, count: u64) {
-        self.hot_records
-            .write()
-            .unwrap()
+        sekai_types::locks::write(&self.hot_records)
             .entry(tenant_id.into())
             .or_default()
             .insert(store, count);
     }
 
     pub fn is_closed(&self, tenant_id: &str) -> bool {
-        self.closed.read().unwrap().contains(tenant_id)
+        sekai_types::locks::read(&self.closed).contains(tenant_id)
     }
 
     /// Closed tenants cannot resolve provider secrets.
@@ -190,10 +185,7 @@ impl TenantLifecycleController {
         {
             return Err(LifecycleError::CrossTenant);
         }
-        if !self
-            .admins
-            .read()
-            .unwrap()
+        if !sekai_types::locks::read(&self.admins)
             .contains(&(tenant_id.into(), context.principal.subject.clone()))
         {
             return Err(LifecycleError::Unauthorized);
@@ -208,10 +200,7 @@ impl TenantLifecycleController {
         now_ms: i64,
     ) -> Result<TenantDataInventory, LifecycleError> {
         self.authorize(context, tenant_id)?;
-        let counts = self
-            .hot_records
-            .read()
-            .unwrap()
+        let counts = sekai_types::locks::read(&self.hot_records)
             .get(tenant_id)
             .cloned()
             .unwrap_or_default();
@@ -372,7 +361,7 @@ impl TenantLifecycleController {
         }
 
         // Clear hot record counts for non-retained stores.
-        if let Some(map) = self.hot_records.write().unwrap().get_mut(tenant_id) {
+        if let Some(map) = sekai_types::locks::write(&self.hot_records).get_mut(tenant_id) {
             map.retain(|store, _| {
                 matches!(store, LifecycleStore::UsageLedger | LifecycleStore::Backups)
             });
@@ -380,7 +369,7 @@ impl TenantLifecycleController {
 
         let closed = incomplete.is_empty();
         if closed {
-            self.closed.write().unwrap().insert(tenant_id.into());
+            sekai_types::locks::write(&self.closed).insert(tenant_id.into());
         }
 
         let progress = ClosureProgress {
@@ -403,15 +392,14 @@ impl TenantLifecycleController {
                 )
             },
         };
-        self.progress
-            .write()
-            .unwrap()
-            .insert(tenant_id.into(), progress.clone());
+        sekai_types::locks::write(&self.progress).insert(tenant_id.into(), progress.clone());
         Ok(progress)
     }
 
     pub fn progress(&self, tenant_id: &str) -> Option<ClosureProgress> {
-        self.progress.read().unwrap().get(tenant_id).cloned()
+        sekai_types::locks::read(&self.progress)
+            .get(tenant_id)
+            .cloned()
     }
 }
 
@@ -420,6 +408,7 @@ impl TenantLifecycleController {
 /// pass. A JSON (`\n`, `\u000B`) or percent (`%3D`) escape before it still
 /// counts as a boundary.
 fn holds_secret_material(text: &str) -> bool {
+    #[expect(clippy::expect_used, reason = "the pattern is constant")]
     static KEY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"(?:^|[^A-Za-z]|\\[nrtbf]|\\u[0-9A-Fa-f]{4}|%[0-9A-Fa-f]{2})sk-")
             .expect("valid key pattern")

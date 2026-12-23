@@ -52,10 +52,10 @@ pub(super) async fn rate_limit_rejection(
         }
     }
     for (subject, _) in subjects {
-        limits
-            .get_mut(&subject)
-            .expect("rate window exists")
-            .requests += 1;
+        let Some(window) = limits.get_mut(&subject) else {
+            return Some(subject);
+        };
+        window.requests += 1;
     }
     None
 }

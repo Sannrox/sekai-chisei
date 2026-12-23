@@ -129,7 +129,7 @@ impl MemoryTenantProviderCredentialResolver {
         secret: impl Into<String>,
     ) -> ProviderCredentialRef {
         let secret = secret.into();
-        let mut map = self.active.write().unwrap();
+        let mut map = sekai_types::locks::write(&self.active);
         let key = (tenant_id.to_string(), provider.to_string());
         let generation = map
             .get(&key)
@@ -156,9 +156,7 @@ impl MemoryTenantProviderCredentialResolver {
     }
 
     pub fn revoke(&self, tenant_id: &str, provider: &str) {
-        self.active
-            .write()
-            .unwrap()
+        sekai_types::locks::write(&self.active)
             .remove(&(tenant_id.to_string(), provider.to_string()));
     }
 }
@@ -173,9 +171,7 @@ impl TenantProviderCredentialResolver for MemoryTenantProviderCredentialResolver
             .tenant
             .as_ref()
             .ok_or(ExtensionError::Unauthenticated)?;
-        self.active
-            .read()
-            .unwrap()
+        sekai_types::locks::read(&self.active)
             .get(&(tenant.tenant_id.clone(), provider.to_string()))
             .cloned()
             .ok_or(ExtensionError::CredentialNotFound)

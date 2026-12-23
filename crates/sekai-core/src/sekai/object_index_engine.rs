@@ -225,7 +225,9 @@ fn extend_key_paths(
     }
     let mut next = Vec::new();
     for path in paths {
-        let parent = path.last().expect("path");
+        let Some(parent) = path.last() else {
+            continue;
+        };
         let mut seen_keys = HashSet::new();
         let keys = [&parent.source_key, &parent.object_id];
         for key in &keys[..if by_object_id { 2 } else { 1 }] {

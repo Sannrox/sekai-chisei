@@ -158,17 +158,17 @@ fn insert_chunked_tsvector(
         .into_iter()
         .enumerate()
         .map(|(index, source)| {
-            (
-                i32::try_from(index).expect("chunk fits i32"),
+            Ok((
+                i32::try_from(index).map_err(|error| error.to_string())?,
                 if index == 0 {
                     text.to_string()
                 } else {
                     String::new()
                 },
                 source,
-            )
+            ))
         })
-        .collect::<Vec<_>>();
+        .collect::<Result<Vec<_>, String>>()?;
     let mut next_chunk = i32::try_from(pending.len()).map_err(|error| error.to_string())?;
     while let Some((chunk, stored, source)) = pending.pop() {
         match execute_in_savepoint(tx, |tx| insert_row(tx, chunk, &stored, &source))? {

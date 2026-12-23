@@ -40,11 +40,13 @@ lifecycle, label taxonomy, artifact decision rules, and repository Skills.
 ```bash
 cargo fmt-check
 cargo clippy-all
+cargo clippy-lib
 cargo test-all
 ```
 
 Those aliases in `.cargo/config.toml` are what CI runs: `fmt --all -- --check`,
-`clippy --workspace --all-targets --locked -- -D warnings`, and
+`clippy --workspace --all-targets --locked -- -D warnings`, a library-only pass
+that rejects `unwrap`, `expect`, `panic!`, and `unsafe`, and
 `test --workspace --locked`.
 
 Start a trusted local Combined server (split stores under `./data`):
@@ -191,6 +193,7 @@ Before requesting review, run:
 ```bash
 cargo fmt-check
 cargo clippy-all
+cargo clippy-lib
 cargo test-all
 ```
 

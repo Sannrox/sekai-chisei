@@ -160,14 +160,17 @@ fn require_registered_token(label: &str, value: &str) -> Result<(), String> {
 }
 
 /// Research fixtures: two local synthetic kinds that are not catalog-advertised.
+#[expect(clippy::expect_used, reason = "fixture built from constants")]
 pub fn synthetic_pager_alert_v1() -> ProposedSourceTypeDescriptor {
     ProposedSourceTypeDescriptor::prepare("synthetic.pager", "Alert", "v1").expect("pager v1")
 }
 
+#[expect(clippy::expect_used, reason = "fixture built from constants")]
 pub fn synthetic_cmdb_service_v1() -> ProposedSourceTypeDescriptor {
     ProposedSourceTypeDescriptor::prepare("synthetic.cmdb", "Service", "v1").expect("cmdb v1")
 }
 
+#[expect(clippy::expect_used, reason = "fixture built from constants")]
 pub fn synthetic_pager_alert_v2() -> ProposedSourceTypeDescriptor {
     ProposedSourceTypeDescriptor::prepare("synthetic.pager", "Alert", "v2").expect("pager v2")
 }

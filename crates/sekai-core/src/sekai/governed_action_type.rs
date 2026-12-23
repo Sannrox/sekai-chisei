@@ -392,12 +392,13 @@ pub fn body_fingerprint(t: &GovernedActionType) -> Result<String, String> {
     // rule, impact class, budget parameters, approvers) enters the
     // fingerprint, so every stored type keeps its fingerprint.
     let mut body = body;
+    let object = body
+        .as_object_mut()
+        .ok_or("fingerprint body is not an object")?;
     if !t.approvers.is_empty() {
-        let object = body.as_object_mut().expect("fingerprint body is an object");
         object.insert("approvers".into(), t.approvers.clone().into());
     }
     if !t.offline_conflict.is_empty() || !t.last_writer_wins_properties.is_empty() {
-        let object = body.as_object_mut().expect("fingerprint body is an object");
         object.insert("offline_conflict".into(), t.offline_conflict.clone().into());
         object.insert(
             "last_writer_wins_properties".into(),
@@ -405,11 +406,9 @@ pub fn body_fingerprint(t: &GovernedActionType) -> Result<String, String> {
         );
     }
     if !t.impact_class.is_empty() {
-        let object = body.as_object_mut().expect("fingerprint body is an object");
         object.insert("impact_class".into(), t.impact_class.clone().into());
     }
     if !t.budget_work_unit_parameter.is_empty() || !t.budget_amount_parameter.is_empty() {
-        let object = body.as_object_mut().expect("fingerprint body is an object");
         object.insert(
             "budget_work_unit_parameter".into(),
             t.budget_work_unit_parameter.clone().into(),

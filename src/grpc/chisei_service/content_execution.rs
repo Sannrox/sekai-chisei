@@ -184,10 +184,7 @@ impl ChiseiServiceImpl {
             .filter(|plan_id| !plan_id.is_empty())
             .ok_or_else(|| Status::invalid_argument("content execution plan id required"))?
             .to_string();
-        let mut plans = self
-            .planned_content_executions
-            .lock()
-            .expect("planned content executions poisoned");
+        let mut plans = sekai_types::locks::lock(&self.planned_content_executions);
         prune_content_plans(&mut plans);
         plans.insert(
             plan_id.clone(),
@@ -229,10 +226,7 @@ impl ChiseiServiceImpl {
             .filter(|plan_id| !plan_id.is_empty())
             .ok_or_else(|| Status::invalid_argument("content execution plan required"))?;
         let cached = {
-            let mut plans = self
-                .planned_content_executions
-                .lock()
-                .expect("planned content executions poisoned");
+            let mut plans = sekai_types::locks::lock(&self.planned_content_executions);
             prune_content_plans(&mut plans);
             let cached = plans
                 .get(requested_plan_id)
@@ -260,10 +254,7 @@ impl ChiseiServiceImpl {
             // The receipt is now terminal, so the plan must not run again;
             // the caller plans afresh.
             {
-                let mut plans = self
-                    .planned_content_executions
-                    .lock()
-                    .expect("planned content executions poisoned");
+                let mut plans = sekai_types::locks::lock(&self.planned_content_executions);
                 plans.remove(requested_plan_id);
             }
             record_failed_operation_on(
@@ -300,10 +291,7 @@ impl ChiseiServiceImpl {
             Ok(()) => {}
             Err(crate::sekai::delegating_principal::DelegatorApplyError::Refused(reason)) => {
                 {
-                    let mut plans = self
-                        .planned_content_executions
-                        .lock()
-                        .expect("planned content executions poisoned");
+                    let mut plans = sekai_types::locks::lock(&self.planned_content_executions);
                     plans.remove(requested_plan_id);
                 }
                 record_failed_operation_on(self.db.runtime(), &execution, &actor, reason.as_str())
@@ -317,10 +305,7 @@ impl ChiseiServiceImpl {
         {
             // Ownership and delegator checks passed; a later refusal still
             // records a terminal receipt, so the plan must not run again.
-            let mut plans = self
-                .planned_content_executions
-                .lock()
-                .expect("planned content executions poisoned");
+            let mut plans = sekai_types::locks::lock(&self.planned_content_executions);
             plans
                 .remove(requested_plan_id)
                 .ok_or_else(|| Status::not_found("content execution plan not found"))?;

@@ -1911,7 +1911,10 @@ fn validate_content_descriptor(descriptor: &ContentPartDescriptorV1) -> Result<(
             512,
         )?;
     }
-    let provenance = descriptor.provenance.as_ref().expect("checked above");
+    let provenance = descriptor
+        .provenance
+        .as_ref()
+        .ok_or_else(SdkError::invalid_argument)?;
     required_text("content provenance source", &provenance.source, 256)?;
     required_text("content provenance source id", &provenance.source_id, 256)?;
     required_text(

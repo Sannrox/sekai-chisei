@@ -27,8 +27,10 @@ pub async fn run_report_command(args: Vec<String>) -> Result<(), BoxErr> {
         return summarize(&args[1..]);
     }
     if matches!(args.first().map(String::as_str), Some("bundle" | "verify")) {
-        return crate::attest_cli::run_attest_command(attest_args(args).expect("matched command"))
-            .await;
+        return crate::attest_cli::run_attest_command(
+            attest_args(args).ok_or("unknown attestation command")?,
+        )
+        .await;
     }
     let operation_id = args
         .first()
@@ -434,6 +436,7 @@ fn claim(state: &ClaimState) -> &'static str {
     }
 }
 
+#[expect(clippy::expect_used, reason = "a string always serializes")]
 fn text_value(value: &str) -> String {
     serde_json::to_string(value).expect("strings are always JSON serializable")
 }

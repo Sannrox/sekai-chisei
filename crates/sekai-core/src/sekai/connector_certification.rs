@@ -467,8 +467,10 @@ fn decode_hex<const N: usize>(value: &str, len: usize) -> Result<[u8; N], String
     }
     let mut out = [0u8; N];
     for (index, chunk) in value.as_bytes().chunks(2).enumerate() {
-        out[index] = u8::from_str_radix(std::str::from_utf8(chunk).unwrap(), 16)
-            .map_err(|_| CONNECTOR_UNAVAILABLE.to_string())?;
+        out[index] = std::str::from_utf8(chunk)
+            .ok()
+            .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+            .ok_or(CONNECTOR_UNAVAILABLE)?;
     }
     Ok(out)
 }

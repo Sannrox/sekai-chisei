@@ -204,7 +204,7 @@ pub(super) fn governed_reference_tree_visible(
                 .runtime()
                 .get_object(&id)
                 .map_err(Status::internal)?;
-            let visible = object.as_ref().is_some_and(|object| {
+            let visible = object.filter(|object| {
                 object.namespace == namespace
                     && check_team_namespace(service.db.runtime(), principals, namespace, false)
                         .is_ok()
@@ -212,14 +212,13 @@ pub(super) fn governed_reference_tree_visible(
                     && object_passes_marking(service.db.runtime(), object, principals)
                         .unwrap_or(false)
             });
-            if !visible {
+            let Some(object) = visible else {
                 active.remove(&id);
                 visibility_cache.insert(id, false);
                 stack.pop();
                 continue;
-            }
-            stack[frame_index].references =
-                Some(governed_object_references(object.as_ref().unwrap())?);
+            };
+            stack[frame_index].references = Some(governed_object_references(&object)?);
         }
         let next_reference = stack[frame_index]
             .references

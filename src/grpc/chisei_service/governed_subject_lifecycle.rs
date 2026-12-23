@@ -56,7 +56,7 @@ impl GovernedSubjectLifecycle {
             envelope,
             actor,
             operation_id.clone(),
-            binding_digest,
+            binding_digest.clone(),
             fresh,
             now_ms,
         );
@@ -66,13 +66,7 @@ impl GovernedSubjectLifecycle {
                 .get_operation_receipt(&operation_id)
                 .map_err(Status::internal)?
             {
-                require_receipt_binding(
-                    &existing,
-                    receipt.events[0]
-                        .attributes
-                        .get("binding_digest")
-                        .expect("receipt builder binds intent"),
-                )?;
+                require_receipt_binding(&existing, &binding_digest)?;
                 return result_from_receipt(&existing);
             }
             return Err(Status::aborted(format!(

@@ -352,8 +352,8 @@ impl SekaiServiceImpl {
         for object in &endpoints {
             self.refuse_generic_write_for_published_type(&object.namespace, &object.kind)?;
         }
-        let to = endpoints.pop().expect("two endpoints");
-        let from = endpoints.pop().expect("two endpoints");
+        let [from, to] = <[domain::Object; 2]>::try_from(endpoints)
+            .map_err(|_| Status::internal("a link has two endpoints"))?;
         Ok((from, to))
     }
 

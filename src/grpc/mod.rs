@@ -825,10 +825,9 @@ impl tonic::service::Interceptor for TokenAuthInterceptor {
                     .db
                     .runtime()
                     .enterprise_extension()
-                    .expect("enterprise authentication requires an installed extension")
-                    .contract_version();
-                if extension_version != crate::enterprise::IDENTITY_EXTENSION_VERSION
-                    || context.contract_version != extension_version
+                    .map(|extension| extension.contract_version());
+                if extension_version != Some(crate::enterprise::IDENTITY_EXTENSION_VERSION)
+                    || extension_version != Some(context.contract_version)
                 {
                     reject_unauthorized();
                     return Err(Status::failed_precondition(
@@ -1532,9 +1531,9 @@ pub fn run_for_plane(
         if plane == ProcessPlane::Combined
             && crate::http_projection::should_bind(&config, &tcp_mode)
         {
-            let http_port = config
-                .http_port
-                .expect("HTTP projection bind requires SEKAI_HTTP_PORT");
+            let http_port = config.http_port.ok_or_else(|| {
+                std::io::Error::other("HTTP projection bind requires SEKAI_HTTP_PORT")
+            })?;
             crate::http_projection::validate_bind(&config.http_bind, &config)
                 .map_err(std::io::Error::other)?;
             // The projection serves TLS with the gRPC certificate (#3172).

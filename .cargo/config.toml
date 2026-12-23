@@ -3,5 +3,7 @@
 [alias]
 check-all = "check --workspace --all-targets --locked"
 clippy-all = "clippy --workspace --all-targets --locked -- -D warnings"
+# Library code only: tests and binaries may unwrap, expect and panic.
+clippy-lib = "clippy --workspace --lib --locked -- -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic -D unsafe_code"
 test-all = "test --workspace --locked"
 fmt-check = "fmt --all -- --check"

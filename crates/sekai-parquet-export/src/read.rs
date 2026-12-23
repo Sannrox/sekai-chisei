@@ -30,7 +30,10 @@ pub fn decode(bytes: &[u8]) -> Result<Table, DecodeError> {
         return Err(DecodeError("not a parquet file"));
     }
     let len_at = bytes.len() - 8;
-    let meta_len = u32::from_le_bytes(bytes[len_at..len_at + 4].try_into().unwrap()) as usize;
+    let meta_len = bytes[len_at..]
+        .first_chunk()
+        .ok_or(DecodeError("truncated footer"))?;
+    let meta_len = u32::from_le_bytes(*meta_len) as usize;
     let meta_start = len_at
         .checked_sub(meta_len)
         .ok_or(DecodeError("truncated footer"))?;
@@ -270,8 +273,8 @@ fn decode_page_body(
             cells.push(None);
             continue;
         }
-        let len_bytes = rest.get(..4).ok_or(DecodeError("value length"))?;
-        let len = u32::from_le_bytes(len_bytes.try_into().unwrap()) as usize;
+        let len_bytes = rest.first_chunk().ok_or(DecodeError("value length"))?;
+        let len = u32::from_le_bytes(*len_bytes) as usize;
         rest = rest.get(4..).ok_or(DecodeError("value length"))?;
         let data = rest.get(..len).ok_or(DecodeError("value bytes"))?;
         rest = rest.get(len..).ok_or(DecodeError("value bytes"))?;
@@ -288,12 +291,7 @@ fn read_definition_levels(
     body: &[u8],
     num_values: usize,
 ) -> Result<(Vec<bool>, &[u8]), DecodeError> {
-    let len = u32::from_le_bytes(
-        body.get(..4)
-            .ok_or(DecodeError("level length"))?
-            .try_into()
-            .unwrap(),
-    ) as usize;
+    let len = u32::from_le_bytes(*body.first_chunk().ok_or(DecodeError("level length"))?) as usize;
     if len > body.len().saturating_sub(4) {
         return Err(DecodeError("count exceeds input"));
     }

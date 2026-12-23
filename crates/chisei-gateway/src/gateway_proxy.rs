@@ -154,6 +154,10 @@ pub(super) async fn proxy_gateway_inner_scoped(
         let availability =
             chisei_provider::model_availability::refresh_model_availability(&discovery, false)
                 .await;
+        #[expect(
+            clippy::expect_used,
+            reason = "a derived serializer with string keys cannot fail"
+        )]
         let mut response = json_response(
             StatusCode::OK,
             serde_json::to_value(CapabilityMatrix::public_discovery(availability))
@@ -200,6 +204,10 @@ pub(super) async fn proxy_gateway_inner_scoped(
         let availability =
             chisei_provider::model_availability::refresh_model_availability(&discovery, false)
                 .await;
+        #[expect(
+            clippy::expect_used,
+            reason = "a derived serializer with string keys cannot fail"
+        )]
         let mut response = json_response(
             StatusCode::OK,
             serde_json::to_value(availability.public_models(provider.as_deref()))

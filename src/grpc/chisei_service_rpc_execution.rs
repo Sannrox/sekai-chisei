@@ -614,7 +614,7 @@ pub(super) async fn put_evaluator_definition(
     require_eval_admin(&req)?;
     let actor = authenticated_actor(&req);
     let request = req.into_inner();
-    if request.definition.is_none() {
+    let Some(definition) = request.definition else {
         let definition = service
             .db
             .get_evaluator_definition(&request.definition_id)
@@ -648,13 +648,13 @@ pub(super) async fn put_evaluator_definition(
                 &implementation_status,
             )),
         }));
-    }
+    };
     if !request.availability_state.is_empty() {
         return Err(Status::invalid_argument(
             "definition publication and availability transition are separate writes",
         ));
     }
-    let definition = from_proto_evaluator_definition(request.definition.unwrap())?;
+    let definition = from_proto_evaluator_definition(definition)?;
     require_namespace_write_access(service.sekai_facts.reader(), &actor, &definition.namespace)?;
     let definition = service
         .db

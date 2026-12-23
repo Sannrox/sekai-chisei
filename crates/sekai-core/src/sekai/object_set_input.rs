@@ -122,6 +122,10 @@ impl PinnedObjectSet {
     /// row and its marking, independent of map order. Two sets with the same
     /// rows and another descriptor, schema or marking, empty ones included,
     /// pin differently.
+    #[expect(
+        clippy::expect_used,
+        reason = "strings and string maps always serialize"
+    )]
     pub fn digest(&self) -> String {
         let mut hasher = Sha256::new();
         hasher.update((self.descriptor.len() as u64).to_be_bytes());

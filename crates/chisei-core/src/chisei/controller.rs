@@ -43,9 +43,7 @@ impl ActivePromotions {
 
     /// Whether a `"capable"` override is currently active for (namespace, task_class).
     pub fn capable_override_active(&self, namespace: &str, task_class: &str) -> bool {
-        self.overrides
-            .lock()
-            .expect("active promotions poisoned")
+        sekai_types::locks::lock(&self.overrides)
             .get(&(namespace.to_string(), task_class.to_string()))
             .map(|bias| bias == "capable")
             .unwrap_or(false)
@@ -53,21 +51,16 @@ impl ActivePromotions {
 
     /// The currently active bias for (namespace, task_class), if any.
     pub fn active_bias(&self, namespace: &str, task_class: &str) -> Option<String> {
-        self.overrides
-            .lock()
-            .expect("active promotions poisoned")
+        sekai_types::locks::lock(&self.overrides)
             .get(&(namespace.to_string(), task_class.to_string()))
             .cloned()
     }
 
     fn set(&self, namespace: &str, task_class: &str, bias: &str) {
-        self.overrides
-            .lock()
-            .expect("active promotions poisoned")
-            .insert(
-                (namespace.to_string(), task_class.to_string()),
-                bias.to_string(),
-            );
+        sekai_types::locks::lock(&self.overrides).insert(
+            (namespace.to_string(), task_class.to_string()),
+            bias.to_string(),
+        );
     }
 
     /// Remove the (namespace, task_class) override, but only if its current value is still
@@ -78,7 +71,7 @@ impl ActivePromotions {
     /// (e.g. a promoted "capable" revert for a namespace whose earlier "cheap" promotion's
     /// rollback fires after the revert already took over the same key).
     fn clear_if(&self, namespace: &str, task_class: &str, expected_bias: &str) {
-        let mut overrides = self.overrides.lock().expect("active promotions poisoned");
+        let mut overrides = sekai_types::locks::lock(&self.overrides);
         if let std::collections::hash_map::Entry::Occupied(entry) =
             overrides.entry((namespace.to_string(), task_class.to_string()))
             && entry.get() == expected_bias

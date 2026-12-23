@@ -1046,6 +1046,10 @@ fn registry_storage(error: impl std::fmt::Display) -> CapabilityRegistryError {
     CapabilityRegistryError::Storage(error.to_string())
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "a derived serializer with string keys cannot fail"
+)]
 fn proposal_digest(proposal: &CapabilityProposal) -> String {
     let canonical = serde_json::to_vec(&(
         &proposal.id,

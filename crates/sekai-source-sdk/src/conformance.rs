@@ -257,10 +257,11 @@ pub fn assert_lifecycle_report(report: &LifecycleConformanceReport) -> Result<()
     }
 
     let first_four = &report.projections[..4];
-    let initial = projected_object(&first_four[0].decision).expect("validated initial projection");
+    let initial = projected_object(&first_four[0].decision)
+        .ok_or("lifecycle initial stage was rejected instead of projected")?;
     for projection in first_four {
-        let object =
-            projected_object(&projection.decision).expect("validated lifecycle projection");
+        let object = projected_object(&projection.decision)
+            .ok_or("lifecycle stage was rejected instead of projected")?;
         if object.source_id != initial.source_id
             || object.object_id != initial.object_id
             || object.type_name != initial.type_name
@@ -280,10 +281,10 @@ pub fn assert_lifecycle_report(report: &LifecycleConformanceReport) -> Result<()
         return Err("tombstone reversal did not reactivate the same object identity".into());
     }
 
-    let current =
-        projected_object(&report.projections[3].decision).expect("validated reversal projection");
-    let conflict =
-        projected_object(&report.projections[4].decision).expect("validated conflict projection");
+    let current = projected_object(&report.projections[3].decision)
+        .ok_or("lifecycle reversal stage was rejected instead of projected")?;
+    let conflict = projected_object(&report.projections[4].decision)
+        .ok_or("lifecycle conflict stage was rejected instead of projected")?;
     if conflict.source_id != current.source_id
         || conflict.object_id != current.object_id
         || conflict.type_name != current.type_name

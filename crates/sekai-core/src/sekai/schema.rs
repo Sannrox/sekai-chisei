@@ -128,15 +128,12 @@ impl SchemaRegistry {
                 continue;
             }
             let val = obj.properties.get(&pd.name);
-            let empty = val.map(|v| v.is_empty()).unwrap_or(true);
-            if pd.required && empty {
-                errs.push(format!("missing required property: {}", pd.name));
+            let Some(v) = val.filter(|v| !v.is_empty()) else {
+                if pd.required {
+                    errs.push(format!("missing required property: {}", pd.name));
+                }
                 continue;
-            }
-            if empty {
-                continue;
-            }
-            let v = val.unwrap();
+            };
             match &pd.prop_type {
                 PropertyType::Enum => {
                     if !pd.enum_values.contains(v) {

@@ -846,7 +846,9 @@ fn validate_acyclic(nodes: &[EvaluationPlanNode]) -> Result<(), String> {
     while let Some(node_id) = ready.pop_front() {
         visited += 1;
         for dependent in dependents.get(node_id).into_iter().flatten() {
-            let count = inbound.get_mut(dependent).expect("known dependent");
+            let count = inbound
+                .get_mut(dependent)
+                .ok_or("evaluation plan contains an unknown node dependency")?;
             *count -= 1;
             if *count == 0 {
                 ready.push_back(dependent);

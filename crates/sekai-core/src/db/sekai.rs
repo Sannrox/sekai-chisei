@@ -373,6 +373,10 @@ impl SekaiDb {
             .unwrap_or(crate::obs::labels::PoolPlane::Shared)
     }
 
+    #[expect(
+        clippy::panic,
+        reason = "a nested checkout would wait forever; stopping at once names the caller"
+    )]
     pub fn conn(&self) -> SqliteConn {
         let started = Instant::now();
         let stage = crate::obs::correlation::StageGuard::open_nested(

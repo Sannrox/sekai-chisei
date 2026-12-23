@@ -320,6 +320,10 @@ impl Drop for IsolatedPostgres {
     }
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "test support; a worker panic must fail the race"
+)]
 fn race_replica_handles<T, F>(
     a: &Arc<RuntimeDb>,
     b: &Arc<RuntimeDb>,

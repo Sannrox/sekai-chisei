@@ -141,22 +141,19 @@ impl FakeBillingAdapter {
     }
 
     pub fn customer_for(&self, tenant_id: &str) -> Option<ExternalCustomerRef> {
-        self.customers.read().unwrap().get(tenant_id).cloned()
+        sekai_types::locks::read(&self.customers)
+            .get(tenant_id)
+            .cloned()
     }
 
     pub fn entitlement_for(&self, tenant_id: &str) -> Option<EntitlementSet> {
-        self.entitlement_by_tenant
-            .read()
-            .unwrap()
+        sekai_types::locks::read(&self.entitlement_by_tenant)
             .get(tenant_id)
             .and_then(|(_, set)| set.clone())
     }
 
     pub fn was_published(&self, idempotency_key: &str) -> bool {
-        self.published_periods
-            .read()
-            .unwrap()
-            .contains(idempotency_key)
+        sekai_types::locks::read(&self.published_periods).contains(idempotency_key)
     }
 }
 
@@ -171,10 +168,7 @@ impl BillingAdapter for FakeBillingAdapter {
                 "tenant_id and customer_id required".into(),
             ));
         }
-        self.customers
-            .write()
-            .unwrap()
-            .insert(tenant_id.into(), customer.clone());
+        sekai_types::locks::write(&self.customers).insert(tenant_id.into(), customer.clone());
         Ok(())
     }
 
@@ -184,24 +178,17 @@ impl BillingAdapter for FakeBillingAdapter {
                 "idempotency_key required".into(),
             ));
         }
-        if !self
-            .customers
-            .read()
-            .unwrap()
-            .contains_key(&period.tenant_id)
-        {
+        if !sekai_types::locks::read(&self.customers).contains_key(&period.tenant_id) {
             return Err(BillingAdapterError::Refused(
                 "customer not linked for tenant".into(),
             ));
         }
-        let mut published = self.published_periods.write().unwrap();
+        let mut published = sekai_types::locks::write(&self.published_periods);
         if !published.insert(period.idempotency_key.clone()) {
             // Idempotent success — no double publication side effects.
             return Ok(());
         }
-        self.last_publish
-            .write()
-            .unwrap()
+        sekai_types::locks::write(&self.last_publish)
             .insert(period.tenant_id.clone(), period.clone());
         Ok(())
     }
@@ -213,13 +200,13 @@ impl BillingAdapter for FakeBillingAdapter {
         if event.event_id.is_empty() {
             return Err(BillingAdapterError::Invalid("event_id required".into()));
         }
-        let mut events = self.events.write().unwrap();
+        let mut events = sekai_types::locks::write(&self.events);
         if !events.insert(event.event_id.clone()) {
             return Err(BillingAdapterError::DuplicateEvent);
         }
         // Map external customer -> tenant by reverse lookup of linked refs.
         if let Some(customer) = &event.external_customer {
-            let customers = self.customers.read().unwrap();
+            let customers = sekai_types::locks::read(&self.customers);
             let tenant_id = customers
                 .iter()
                 .find(|(_, c)| c == &customer)
@@ -236,7 +223,7 @@ impl BillingAdapter for FakeBillingAdapter {
             if let Some(tenant_id) = tenant_id
                 && let Some(next) = next
             {
-                let mut entitlements = self.entitlement_by_tenant.write().unwrap();
+                let mut entitlements = sekai_types::locks::write(&self.entitlement_by_tenant);
                 let stale = entitlements
                     .get(&tenant_id)
                     .is_some_and(|(applied_at_ms, _)| event.occurred_at_ms < *applied_at_ms);
@@ -253,7 +240,7 @@ impl BillingAdapter for FakeBillingAdapter {
         tenant_id: &str,
         period_id: &str,
     ) -> Result<ReconciliationResult, BillingAdapterError> {
-        let published = self.last_publish.read().unwrap();
+        let published = sekai_types::locks::read(&self.last_publish);
         let period = published.get(tenant_id);
         let local_net = period
             .map(|p| {

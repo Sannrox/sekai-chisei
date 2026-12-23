@@ -11,6 +11,10 @@ static DB_LOCK_POISONED_TOTAL: AtomicU64 = AtomicU64::new(0);
 static SEARCH_INDEX_LAG_MS: AtomicU64 = AtomicU64::new(0);
 
 /// Install the Prometheus recorder using the running binary's package version.
+#[expect(
+    clippy::expect_used,
+    reason = "startup only; the buckets are constant and the recorder is installed once"
+)]
 pub fn handle(pkg_version: &'static str) -> &'static PrometheusHandle {
     HANDLE.get_or_init(|| {
         let buckets = [

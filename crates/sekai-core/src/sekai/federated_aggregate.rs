@@ -148,6 +148,10 @@ pub struct Query {
 impl Query {
     /// `sha256:` over the canonical JSON of the query. A partial records it,
     /// so partials of another query are never combined into this one.
+    #[expect(
+        clippy::expect_used,
+        reason = "a derived serializer with string keys cannot fail"
+    )]
     pub fn digest(&self) -> String {
         let canonical = serde_json::to_vec(self).expect("a query always serializes");
         format!("sha256:{:x}", Sha256::digest(canonical))

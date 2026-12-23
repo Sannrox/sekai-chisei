@@ -125,6 +125,10 @@ impl GateReport {
     }
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "a NaN sample is a harness bug and must fail the run"
+)]
 pub(crate) fn median(values: &mut [f64]) -> f64 {
     values.sort_by(|left, right| left.partial_cmp(right).expect("finite latency samples"));
     let middle = values.len() / 2;

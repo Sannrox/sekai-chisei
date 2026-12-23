@@ -142,10 +142,10 @@ pub fn release_content_digest(
     validate_digest("artifact digest", artifact_digest)?;
     let manifest = manifest_digest
         .strip_prefix("sha256:")
-        .expect("validated digest prefix");
+        .ok_or("manifest digest must start with sha256:")?;
     let artifact = artifact_digest
         .strip_prefix("sha256:")
-        .expect("validated digest prefix");
+        .ok_or("artifact digest must start with sha256:")?;
     let mut canonical = CONTENT_DOMAIN.to_vec();
     push_bytes(&mut canonical, manifest.as_bytes());
     push_bytes(&mut canonical, artifact.as_bytes());

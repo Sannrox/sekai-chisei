@@ -166,7 +166,7 @@ fn with_cached_object_log<R>(
             stamp: None,
         });
     }
-    let cached = guard.as_mut().expect("cache populated above");
+    let cached = guard.as_mut().ok_or("object log cache is empty")?;
     let result = body(cached);
     if result.is_err() {
         // mikura's writer is not failure-atomic: drop it, then reopen so

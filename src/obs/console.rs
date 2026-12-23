@@ -63,22 +63,15 @@ impl SessionStore {
     }
 
     pub fn insert(&self, id: String, session: ConsoleSession) {
-        self.by_id
-            .write()
-            .expect("console session lock")
-            .insert(id, session);
+        sekai_types::locks::write(&self.by_id).insert(id, session);
     }
 
     pub fn get(&self, id: &str) -> Option<ConsoleSession> {
-        self.by_id
-            .read()
-            .expect("console session lock")
-            .get(id)
-            .cloned()
+        sekai_types::locks::read(&self.by_id).get(id).cloned()
     }
 
     pub fn remove(&self, id: &str) {
-        self.by_id.write().expect("console session lock").remove(id);
+        sekai_types::locks::write(&self.by_id).remove(id);
     }
 
     fn maybe_purge_expired(&self, now: u64) {
@@ -97,7 +90,7 @@ impl SessionStore {
     }
 
     fn purge_expired(&self, now: u64) {
-        let mut map = self.by_id.write().expect("console session lock");
+        let mut map = sekai_types::locks::write(&self.by_id);
         map.retain(|_, session| session.expires_unix > now);
     }
 }
@@ -237,6 +230,7 @@ fn parse_cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
     None
 }
 
+#[expect(clippy::expect_used, reason = "the session id is a generated UUID")]
 fn set_session_cookie(id: &str, max_age: u64) -> HeaderValue {
     // SameSite=Strict + HttpOnly keeps the opaque session id off the JS surface.
     // Secure is omitted so loopback HTTP local-first runs work; production TLS

@@ -690,7 +690,7 @@ impl NativeSurface for FixtureSurface {
                 "",
             ));
         }
-        if let Some(cached) = self.catalog.lock().expect("catalog cache").clone()
+        if let Some(cached) = sekai_types::locks::lock(&self.catalog).clone()
             && cached.context.catalog_version == self.catalog_version
         {
             return Ok(cached);
@@ -704,12 +704,12 @@ impl NativeSurface for FixtureSurface {
                 catalog_version: self.catalog_version.clone(),
             },
         };
-        *self.catalog.lock().expect("catalog cache") = Some(snapshot.clone());
+        *sekai_types::locks::lock(&self.catalog) = Some(snapshot.clone());
         Ok(snapshot)
     }
 
     async fn refresh_catalog(&self) -> Result<CatalogSnapshot, AdapterError> {
-        *self.catalog.lock().expect("catalog cache") = None;
+        *sekai_types::locks::lock(&self.catalog) = None;
         self.discover().await
     }
 
@@ -964,7 +964,7 @@ impl SdkSurface {
 #[async_trait]
 impl NativeSurface for SdkSurface {
     async fn discover(&self) -> Result<CatalogSnapshot, AdapterError> {
-        if let Some(cached) = self.catalog.lock().expect("catalog cache").clone() {
+        if let Some(cached) = sekai_types::locks::lock(&self.catalog).clone() {
             return Ok(cached);
         }
         let channel = self.channel().await?;
@@ -995,12 +995,12 @@ impl NativeSurface for SdkSurface {
                 catalog_version: response.catalog_version,
             },
         };
-        *self.catalog.lock().expect("catalog cache") = Some(snapshot.clone());
+        *sekai_types::locks::lock(&self.catalog) = Some(snapshot.clone());
         Ok(snapshot)
     }
 
     async fn refresh_catalog(&self) -> Result<CatalogSnapshot, AdapterError> {
-        *self.catalog.lock().expect("catalog cache") = None;
+        *sekai_types::locks::lock(&self.catalog) = None;
         self.discover().await
     }
 

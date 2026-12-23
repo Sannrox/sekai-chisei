@@ -25,6 +25,10 @@ impl SekaiStore {
         Self::from_shared_runtime(Arc::new(RuntimeDb::memory()))
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "startup constructor; a store that cannot open must not start"
+    )]
     pub fn open_sqlite(path: &str) -> Self {
         Self::from_shared_runtime(Arc::new(RuntimeDb::Sqlite(Arc::new(
             crate::db::sekai::SekaiDb::new_for_plane(

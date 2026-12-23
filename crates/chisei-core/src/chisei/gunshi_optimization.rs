@@ -240,8 +240,10 @@ pub fn optimize_execution(
         let candidate_cost = worst_case_cost
             .checked_sub(primary_profile.cost_per_attempt_usd_micros)
             .and_then(|cost| cost.checked_add(profile.cost_per_attempt_usd_micros));
-        if candidate_cost.is_some_and(|cost| cost <= hard_budget) {
-            worst_case_cost = candidate_cost.expect("checked candidate cost");
+        if let Some(cost) = candidate_cost
+            && cost <= hard_budget
+        {
+            worst_case_cost = cost;
             selected_fallbacks.push(selection);
         }
     }

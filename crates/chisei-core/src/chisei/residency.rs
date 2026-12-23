@@ -196,17 +196,12 @@ impl ResidencyResolver {
         policy: ResidencyPolicy,
     ) -> Result<(), String> {
         policy.validate()?;
-        self.by_namespace
-            .lock()
-            .expect("residency resolver poisoned")
-            .insert(namespace.into(), policy);
+        sekai_types::locks::lock(&self.by_namespace).insert(namespace.into(), policy);
         Ok(())
     }
 
     pub fn get(&self, namespace: &str) -> Option<ResidencyPolicy> {
-        self.by_namespace
-            .lock()
-            .expect("residency resolver poisoned")
+        sekai_types::locks::lock(&self.by_namespace)
             .get(namespace)
             .cloned()
     }

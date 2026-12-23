@@ -456,6 +456,10 @@ fn check_transport_security() -> DoctorCheck {
     DoctorCheck::ok("TLS/auth", "secure local socket defaults are active")
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "the built-in registry carries these four providers"
+)]
 fn check_providers() -> Vec<DoctorCheck> {
     let registry = ProviderRegistry::built_in();
     ["openai", "anthropic", "xai", "meta"].into_iter().map(|provider| {

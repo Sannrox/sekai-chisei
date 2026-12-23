@@ -230,6 +230,10 @@ pub fn kioku_reassessment_candidate_id(memory_id: &str, memory_version: u32, key
     format!("kioku-reassessment-{:x}", digest.finalize())
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "a derived serializer with string keys cannot fail"
+)]
 pub fn canonical_evidence_basis_digest(basis: &[KiokuEvidenceBasis]) -> String {
     let mut canonical = basis.to_vec();
     canonical.sort_by(|left, right| {

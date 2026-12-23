@@ -295,10 +295,12 @@ fn policy_from_object(object: &sekai_domain::domain::Object) -> Policy {
     }
 }
 
+#[expect(clippy::expect_used, reason = "a JSON value always serializes")]
 fn record_json(record: &ModelReviewRecord) -> String {
     serde_json::to_string_pretty(&record_value(record)).expect("json")
 }
 
+#[expect(clippy::expect_used, reason = "a JSON value always serializes")]
 fn family_json(record: &FamilyEnablementRecord) -> String {
     serde_json::to_string_pretty(&family_value(record)).expect("json")
 }

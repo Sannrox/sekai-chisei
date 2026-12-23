@@ -5,6 +5,11 @@
 //! envelope. This host registers only caller-supplied dataset rows, rejects
 //! statements other than SELECT/WITH, and bounds memory and wall time.
 
+#![expect(
+    unsafe_code,
+    reason = "SQLite takes its allocator and lookaside settings only through its C interface"
+)]
+
 use super::governed_transform::TransformError;
 use rusqlite::config::DbConfig;
 use rusqlite::limits::Limit;

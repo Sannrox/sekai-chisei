@@ -465,8 +465,9 @@ impl<'v> Live<'v> {
     /// Every live record at `key`, by id, with its version.
     fn take(&mut self, key: &str) -> Result<BTreeMap<String, String>, ConnectorFailure> {
         let mut records = BTreeMap::new();
-        while self.peek_key()? == Some(key) {
-            let record = self.buffered.pop_front().expect("peeked");
+        while self.peek_key()? == Some(key)
+            && let Some(record) = self.buffered.pop_front()
+        {
             records.insert(record.external_id, record.source_version);
         }
         Ok(records)

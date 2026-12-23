@@ -63,6 +63,10 @@ pub use sqlite_migrations::{memory_sekai_with_chisei_schema, open_sekai_with_chi
 
 /// Apply Chisei family SQL to an already-open PostgreSQL dest.
 #[doc(hidden)]
+#[expect(
+    clippy::expect_used,
+    reason = "startup constructor; a store that cannot take its schema must not start"
+)]
 pub fn postgres_with_chisei_schema(
     db: sekai_core::db::postgres::PostgresDb,
 ) -> sekai_core::db::postgres::PostgresDb {

@@ -170,6 +170,10 @@ pub(crate) fn run_bounded(
 /// in the child between fork and exec. The caller keeps `fd` open until
 /// the child has started.
 #[cfg(unix)]
+#[expect(
+    unsafe_code,
+    reason = "a pre_exec hook is the only way to pass one descriptor"
+)]
 pub(crate) fn inherit_fd(command: &mut Command, fd: std::os::fd::RawFd) {
     // SAFETY: the hook only calls fcntl, which is async-signal-safe, and
     // touches no memory of the parent.
@@ -186,6 +190,13 @@ pub(crate) fn inherit_fd(command: &mut Command, fd: std::os::fd::RawFd) {
 
 /// Kills the child's process group, or the child alone where there are
 /// no groups.
+#[cfg_attr(
+    unix,
+    expect(
+        unsafe_code,
+        reason = "the standard library cannot signal a process group"
+    )
+)]
 fn kill_group(child: &mut std::process::Child) {
     #[cfg(unix)]
     if let Ok(group) = libc::pid_t::try_from(child.id()) {

@@ -1095,10 +1095,9 @@ fn canonicalize_legacy_payload_keys(tx: &rusqlite::Transaction<'_>) -> Result<()
             rows.collect::<Result<Vec<_>, _>>()
                 .map_err(|error| error.to_string())?
         };
-        if rows.is_empty() {
+        let Some(next_cursor) = rows.last().map(|(effect_id, _)| effect_id.clone()) else {
             break;
-        }
-        let next_cursor = rows.last().map(|(effect_id, _)| effect_id.clone());
+        };
         let mut updates = Vec::new();
         for (effect_id, body) in rows.iter() {
             let Ok(mut effect) = serde_json::from_str::<ActionEffect>(body) else {
@@ -1125,7 +1124,7 @@ fn canonicalize_legacy_payload_keys(tx: &rusqlite::Transaction<'_>) -> Result<()
             )
             .map_err(|error| error.to_string())?;
         }
-        cursor = next_cursor.expect("non-empty legacy action effect batch");
+        cursor = next_cursor;
         if rows.len() < BATCH_SIZE as usize {
             break;
         }

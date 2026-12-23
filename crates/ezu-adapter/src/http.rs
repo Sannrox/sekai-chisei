@@ -20,6 +20,10 @@ pub struct HttpEzu {
 }
 
 impl HttpEzu {
+    #[expect(
+        clippy::expect_used,
+        reason = "fails only when the TLS backend cannot start; the adapter cannot run then"
+    )]
     pub fn new(base: &str, token: &str) -> Self {
         Self {
             client: Client::builder()

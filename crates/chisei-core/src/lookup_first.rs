@@ -1215,6 +1215,10 @@ fn explanation_json(explanation: &retrieval::Explanation) -> Value {
     })
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "a derived serializer with string keys cannot fail"
+)]
 fn descriptor_json(explanation: &retrieval::Explanation, source_rows_truncated: bool) -> Value {
     serde_json::to_value(
         crate::chisei::sekai_projection::graph_explanation_descriptor(

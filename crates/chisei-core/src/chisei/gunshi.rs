@@ -527,7 +527,7 @@ pub fn recommend_baseline(request: &AllocationRequest) -> Result<BaselineAllocat
         plan.validate()?;
         *slots
             .get_mut(agent.agent_id.as_str())
-            .expect("eligible agent has a slot entry") -= 1;
+            .ok_or("selected agent has no slot entry")? -= 1;
         remaining_budget -= budget_ceiling;
         remaining_human_attention -= attention_required;
         plans.push(plan);
@@ -554,13 +554,13 @@ pub fn recommend_advisory(
             .operations
             .iter()
             .find(|operation| operation.operation_id == plan.operation_id)
-            .expect("baseline plan belongs to a validated request operation");
+            .ok_or("baseline plan names an unknown operation")?;
         let agent = request
             .capacity
             .agents
             .iter()
             .find(|agent| agent.agent_id == plan.selection.agent_id)
-            .expect("baseline plan selects a validated request agent");
+            .ok_or("baseline plan selects an unknown agent")?;
         let current = current_evidence(
             evidence,
             &plan.namespace,

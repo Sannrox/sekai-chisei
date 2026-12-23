@@ -246,9 +246,9 @@ impl ChiseiRpcInventory {
         ]);
         for entry in &self.entries {
             match entry.kind {
-                RpcPersistenceKind::Persistent => *counts.get_mut("persistent").unwrap() += 1,
-                RpcPersistenceKind::Computed => *counts.get_mut("computed").unwrap() += 1,
-                RpcPersistenceKind::Query => *counts.get_mut("query").unwrap() += 1,
+                RpcPersistenceKind::Persistent => *counts.entry("persistent").or_default() += 1,
+                RpcPersistenceKind::Computed => *counts.entry("computed").or_default() += 1,
+                RpcPersistenceKind::Query => *counts.entry("query").or_default() += 1,
             }
         }
         counts
@@ -261,7 +261,7 @@ impl ChiseiRpcInventory {
             ("experimental", 0usize),
         ]);
         for entry in &self.entries {
-            *counts.get_mut(entry.product_tier.as_str()).unwrap() += 1;
+            *counts.entry(entry.product_tier.as_str()).or_default() += 1;
         }
         counts
     }

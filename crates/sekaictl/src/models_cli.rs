@@ -63,6 +63,10 @@ pub async fn run_models_list(
     Ok(render_models(&response, config.json))
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "a derived serializer with string keys cannot fail"
+)]
 pub fn render_models(
     response: &sekai_proto::chisei::GetEffectivePolicySummaryResponse,
     as_json: bool,

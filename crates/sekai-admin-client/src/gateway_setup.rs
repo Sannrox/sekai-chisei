@@ -951,9 +951,10 @@ async fn ensure_llm_calls_dataset(
 
 fn gateway_request<T>(message: T) -> GrpcRequest<T> {
     let mut request = GrpcRequest::new(message);
-    request
-        .metadata_mut()
-        .insert("x-principal", "local".parse().unwrap());
+    request.metadata_mut().insert(
+        "x-principal",
+        tonic::metadata::MetadataValue::from_static("local"),
+    );
     request
 }
 

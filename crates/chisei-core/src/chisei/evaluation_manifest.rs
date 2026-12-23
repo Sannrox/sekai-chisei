@@ -639,7 +639,9 @@ fn validate_manifest_graph(nodes: &[ResolvedEvaluationNode]) -> Result<(), Strin
     while let Some(node_id) = ready.pop_front() {
         visited += 1;
         for dependent in dependents.get(node_id).into_iter().flatten() {
-            let count = inbound.get_mut(dependent).expect("known manifest node");
+            let count = inbound
+                .get_mut(dependent)
+                .ok_or("manifest contains an unknown node dependency")?;
             *count -= 1;
             if *count == 0 {
                 ready.push_back(dependent);

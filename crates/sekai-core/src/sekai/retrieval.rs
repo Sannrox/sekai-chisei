@@ -816,14 +816,12 @@ fn explanation_for(
         }
     }
     if let Some(registry) = ontology {
-        let transitive_endpoints = transitive_endpoints(&state.path, direction);
-        let transitive = transitive_endpoints.is_some()
+        if let Some((from_id, to_id)) = transitive_endpoints(&state.path, direction)
             && registry
                 .constraints_for_mapped_relation(&state.path[0].relation)
                 .iter()
-                .any(|relation| relation.transitive);
-        if transitive {
-            let (from_id, to_id) = transitive_endpoints.expect("checked above");
+                .any(|relation| relation.transitive)
+        {
             explanation.derived = true;
             explanation.steps.push(DerivationStep {
                 kind: "derived",

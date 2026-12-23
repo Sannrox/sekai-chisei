@@ -106,7 +106,11 @@ impl SekaiServiceImpl {
             .ok_or_else(|| Status::invalid_argument("allowance is required"))?;
         let actor = self.authorize_allowance_admin(&req, &namespace)?;
         let inner = req.into_inner();
-        let allowance = from_proto(inner.allowance.expect("checked above"))?;
+        let allowance = from_proto(
+            inner
+                .allowance
+                .ok_or_else(|| Status::invalid_argument("allowance is required"))?,
+        )?;
         let record = federated_allowance::publish(
             self.db.runtime(),
             allowance,
