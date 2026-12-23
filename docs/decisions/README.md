@@ -202,4 +202,5 @@ Routine implementation detail stays in its Issue and pull request.
 - [ADR 0174: The object log serves object-set reads, and the relational projection is removed after a fallback window](0174-object-log-serves-object-set-reads.md)
 - [ADR 0175: The plane stores connector credentials sealed to the runtime fleet key](0175-plane-stores-sealed-connector-credentials.md)
 - [ADR 0176: Tenant-published schedules and triggers run as their publisher](0176-tenant-schedules-run-as-their-publisher.md)
+- [ADR 0177: Claim generations are never reissued](0177-claim-generations-are-never-reissued.md) (proposed)
 <!-- adr-index:end -->
