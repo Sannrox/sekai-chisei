@@ -82,7 +82,9 @@ fn parse_token(token: &str) -> Result<WakePolicy, String> {
 /// `instance_id`.
 pub fn due_at(instance_id: &str, every_ms: i64, now_ms: i64) -> i64 {
     let digest = Sha256::digest(instance_id.as_bytes());
-    let seed = u64::from_be_bytes(digest[..8].try_into().expect("8 bytes"));
+    let mut seed = [0; 8];
+    seed.copy_from_slice(&digest[..8]);
+    let seed = u64::from_be_bytes(seed);
     let phase = (seed % every_ms as u64) as i64;
     now_ms.saturating_sub(phase).div_euclid(every_ms) * every_ms + phase
 }

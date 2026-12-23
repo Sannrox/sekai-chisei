@@ -25,6 +25,10 @@ pub fn try_apply_chisei_schema(inner: &RuntimeDb) -> Result<(), String> {
 }
 
 /// Apply Chisei family DDL, panicking when the dest cannot take schema.
+#[expect(
+    clippy::expect_used,
+    reason = "startup constructor; a store that cannot take its schema must not start"
+)]
 pub fn apply_chisei_schema(inner: &RuntimeDb) {
     try_apply_chisei_schema(inner).expect("apply Chisei schema");
 }
@@ -62,6 +66,10 @@ impl ChiseiStore {
         })
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "startup constructor; a store that cannot take its schema must not start"
+    )]
     pub fn from_shared_runtime(db: Arc<RuntimeDb>) -> Self {
         Self::try_from_shared_runtime(db).expect("apply Chisei schema")
     }
@@ -78,6 +86,10 @@ impl ChiseiStore {
         })
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "startup constructor; a store that cannot take its schema must not start"
+    )]
     pub fn from_split_runtimes(chisei: Arc<RuntimeDb>, sekai: Arc<RuntimeDb>) -> Self {
         Self::try_from_split_runtimes(chisei, sekai).expect("apply Chisei schema")
     }
@@ -93,6 +105,10 @@ impl ChiseiStore {
         Self::from_shared_runtime(Arc::new(RuntimeDb::Postgres(Arc::new(db))))
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "startup constructor; a store that cannot take its schema must not start"
+    )]
     pub fn open_sqlite(path: &str) -> Self {
         Self::from_shared_runtime(Arc::new(RuntimeDb::Sqlite(Arc::new(
             sekai_core::db::sekai::SekaiDb::new_for_plane(

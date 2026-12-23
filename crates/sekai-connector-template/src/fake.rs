@@ -35,6 +35,7 @@ impl FakeSource {
         self.records_read
     }
 
+    #[expect(clippy::expect_used, reason = "a string map always serializes")]
     fn record(&self, id: &str, name: &str) -> SourceRecord {
         let properties = BTreeMap::from([("id".into(), id.into()), ("name".into(), name.into())]);
         let canonical = serde_json::to_vec(&properties).expect("string map serializes");

@@ -14,6 +14,7 @@ environment details. -->
 
 - [ ] `cargo fmt-check`
 - [ ] `cargo clippy-all`
+- [ ] `cargo clippy-lib`
 - [ ] `cargo test-all`
 - [ ] Additional focused or smoke tests are listed below
 

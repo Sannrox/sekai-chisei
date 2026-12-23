@@ -495,11 +495,9 @@ pub async fn run(rehearsal: Rehearsal) -> Result<(), String> {
             let card = compare_table(&http, &rehearsal.keiko, table.name, &jsonl).await?;
             write_scorecard(&rehearsal.out, "after-advance", &card)?;
             if table.name == "exceptions" {
-                hard_deletes = Some(hard_delete_observation(&card, rehearsal.advance_steps));
-                write_json(
-                    &rehearsal.out.join("hard-deletes.json"),
-                    hard_deletes.as_ref().expect("just set"),
-                )?;
+                let observation = hard_delete_observation(&card, rehearsal.advance_steps);
+                write_json(&rehearsal.out.join("hard-deletes.json"), &observation)?;
+                hard_deletes = Some(observation);
             }
             cards.push(("after-advance", card));
         }

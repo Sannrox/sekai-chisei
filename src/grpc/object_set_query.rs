@@ -938,7 +938,9 @@ impl SekaiServiceImpl {
             let incoming = hop.is_incoming();
             let mut parent_keys = std::collections::HashSet::new();
             for path in &key_paths {
-                let parent = path.last().expect("path");
+                let Some(parent) = path.last() else {
+                    continue;
+                };
                 parent_keys.insert(parent.source_key.clone());
                 if !incoming {
                     parent_keys.insert(parent.object_id.clone());
@@ -1351,7 +1353,7 @@ impl SekaiServiceImpl {
         let rows: Vec<(String, Option<f64>)> = if let Some(projected) = projected.as_ref() {
             projected
                 .iter()
-                .map(|path| aggregate_path_row(&path[0], path.last().expect("path"), &aggregation))
+                .map(|path| aggregate_path_row(&path[0], &path[path.len() - 1], &aggregation))
                 .collect()
         } else {
             paths
@@ -1860,7 +1862,7 @@ fn collect_one_hop_members(
         .descriptor
         .traversal
         .as_ref()
-        .expect("one-hop evaluation requires a declared traversal");
+        .ok_or_else(|| Status::internal("one-hop evaluation requires a declared traversal"))?;
     let direction = if traversal.direction == "incoming" {
         domain::Direction::Incoming
     } else {

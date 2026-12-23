@@ -134,6 +134,10 @@ pub(super) fn current_instance_effect(
 /// revision it was predicted against, and the full effect, withheld
 /// properties included. Policy, budget, and time are left out, so it
 /// changes only when the write would.
+#[expect(
+    clippy::expect_used,
+    reason = "a derived serializer with string keys cannot fail"
+)]
 fn effect_digest(
     instance_id: &str,
     simulated: &crate::sekai::action_plan::StepSimulation,

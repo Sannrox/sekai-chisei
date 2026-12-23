@@ -3,6 +3,10 @@
 /// A standalone build (for example a future registry package) must stage the
 /// files into this crate's gitignored `proto/` first; while publishing is off
 /// the crate is workspace-only.
+#[expect(
+    unsafe_code,
+    reason = "no other thread runs yet, and the compiler path is read from PROTOC"
+)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let proto_root = ["../../proto", "proto"]
         .into_iter()

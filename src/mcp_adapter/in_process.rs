@@ -122,7 +122,7 @@ impl InProcessSurface {
             .with_sekai_facts(crate::chisei::sekai_facts::SekaiFacts::in_process(
                 sekai_store.clone(),
             ))
-            .unwrap();
+            .map_err(|error| error.to_string())?;
 
         let mut surface = Self {
             principal: PRINCIPAL.into(),
@@ -519,7 +519,7 @@ fn seed_published_definition(db: &RuntimeDb) -> Result<String, String> {
 #[async_trait]
 impl NativeSurface for InProcessSurface {
     async fn discover(&self) -> Result<CatalogSnapshot, AdapterError> {
-        if let Some(cached) = self.catalog.lock().expect("catalog cache").clone() {
+        if let Some(cached) = sekai_types::locks::lock(&self.catalog).clone() {
             return Ok(cached);
         }
         let response = self
@@ -549,12 +549,12 @@ impl NativeSurface for InProcessSurface {
                 catalog_version: response.catalog_version,
             },
         };
-        *self.catalog.lock().expect("catalog cache") = Some(snapshot.clone());
+        *sekai_types::locks::lock(&self.catalog) = Some(snapshot.clone());
         Ok(snapshot)
     }
 
     async fn refresh_catalog(&self) -> Result<CatalogSnapshot, AdapterError> {
-        *self.catalog.lock().expect("catalog cache") = None;
+        *sekai_types::locks::lock(&self.catalog) = None;
         self.discover().await
     }
 
@@ -593,6 +593,10 @@ fn property(name: &str, required: bool) -> PropertyDef {
     }
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "the in-process surface uses fixed ASCII identities"
+)]
 fn with_identity<T>(payload: T, principal: &str, namespace: &str) -> Request<T> {
     let mut request = Request::new(payload);
     request.metadata_mut().insert(

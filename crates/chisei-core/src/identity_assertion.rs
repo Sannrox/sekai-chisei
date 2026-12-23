@@ -440,7 +440,7 @@ impl AssertionAuthority {
             })
             .transpose()?;
         {
-            let mut seen = self.replayed.lock().expect("assertion replay lock");
+            let mut seen = sekai_types::locks::lock(&self.replayed);
             let retain_until = assertion.expires_at.saturating_add(self.clock_skew_secs);
             // A negative skew must not prune earlier than expiry allows.
             let grace = self.clock_skew_secs.max(0);

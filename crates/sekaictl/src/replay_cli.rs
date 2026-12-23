@@ -372,6 +372,7 @@ fn sanitize_field_value(field: &str, value: String) -> String {
     value
 }
 
+#[expect(clippy::unwrap_used, reason = "the patterns are constant")]
 fn sanitize_terminal(value: &str) -> String {
     static PATTERNS: OnceLock<Vec<(Regex, &'static str)>> = OnceLock::new();
     let patterns = PATTERNS.get_or_init(|| {

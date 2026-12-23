@@ -199,6 +199,10 @@ pub fn reduce(
 }
 
 /// `sha256:` over `report` with its digest empty.
+#[expect(
+    clippy::expect_used,
+    reason = "a derived serializer with string keys cannot fail"
+)]
 pub fn digest(report: &DecisionTrendReport) -> String {
     let bytes = serde_json::to_vec(&DecisionTrendReport {
         digest: String::new(),

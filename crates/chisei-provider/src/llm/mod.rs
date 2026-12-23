@@ -198,6 +198,10 @@ impl HttpTimeouts {
     /// Provider HTTP client. It never follows redirects: a provider origin,
     /// including an operator-allowlisted customer-hosted one, cannot bounce
     /// control-plane traffic or its bearer credential to another URL (#1188).
+    #[expect(
+        clippy::expect_used,
+        reason = "fails only when the TLS backend cannot start; no provider call works then"
+    )]
     pub fn client(self) -> reqwest::Client {
         self.client_builder()
             .build()

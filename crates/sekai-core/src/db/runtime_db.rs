@@ -155,6 +155,10 @@ impl RuntimeDb {
     }
 
     /// In-memory SQLite store for tests.
+    #[expect(
+        clippy::expect_used,
+        reason = "test store; an in-memory open has no file to fail on"
+    )]
     pub fn memory() -> Self {
         Self::Sqlite(Arc::new(SekaiDb::new(":memory:").expect("memory sqlite")))
     }
@@ -246,6 +250,10 @@ impl RuntimeDb {
         }
     }
 
+    #[expect(
+        clippy::panic,
+        reason = "SQLite-only accessor; a PostgreSQL caller is a programming error"
+    )]
     pub fn conn(&self) -> crate::db::sekai::SqliteConn {
         match self {
             Self::Sqlite(db) => db.conn(),

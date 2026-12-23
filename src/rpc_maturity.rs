@@ -259,6 +259,10 @@ pub fn require_invokable(rpc: &str, experimental_enabled: bool) -> Result<(), St
     }
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "the table is compiled in and checked by tests"
+)]
 fn embedded_table() -> &'static RpcMaturityTable {
     static TABLE: OnceLock<RpcMaturityTable> = OnceLock::new();
     TABLE.get_or_init(|| RpcMaturityTable::load().expect("embedded rpc maturity table"))

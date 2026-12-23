@@ -170,6 +170,10 @@ impl ProjectedCapability {
         })
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "a derived serializer with string keys cannot fail"
+    )]
     pub fn mcp_tool(&self) -> McpTool {
         let read_only = self.kind != "action";
         McpTool {

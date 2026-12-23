@@ -10,6 +10,10 @@ impl SekaiServiceImpl {
         Self::new_with_gateway_schema_principals(db, Vec::new())
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "startup only; an unreadable grant table or cursor key must refuse to start"
+    )]
     pub fn new_with_gateway_schema_principals(
         db: crate::db::store::SekaiStore,
         gateway_schema_principals: Vec<String>,

@@ -546,6 +546,7 @@ fn dataset_revision_digest(object: &Object) -> Result<String, String> {
     canonical_digest("dataset-revision", &properties)
 }
 
+#[expect(clippy::expect_used, reason = "plain strings always serialize")]
 fn missing_revision_digest(namespace: &str, dataset_id: &str) -> String {
     canonical_digest("dataset-missing", &(namespace, dataset_id)).expect("canonical missing digest")
 }
@@ -567,10 +568,12 @@ fn rule_digest(rule: &DataQualityRule) -> Result<String, String> {
     )
 }
 
+#[expect(clippy::expect_used, reason = "plain strings always serialize")]
 fn evaluator_digest(evaluator: &str) -> String {
     canonical_digest("data-quality-evaluator", evaluator).expect("canonical evaluator digest")
 }
 
+#[expect(clippy::expect_used, reason = "plain strings always serialize")]
 fn result_id_for(namespace: &str, rule_digest: &str, dataset_revision: &str) -> String {
     canonical_digest(RESULT_CONTRACT, &(namespace, rule_digest, dataset_revision))
         .expect("canonical result id")

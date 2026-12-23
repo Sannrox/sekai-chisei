@@ -406,7 +406,7 @@ fn rust_pin_mismatch(
 ) -> Result<Option<String>, String> {
     let expected = matrix
         .expected_crate_version(&pin.name)
-        .expect("tracked crate");
+        .ok_or_else(|| format!("compatibility matrix does not track {}", pin.name))?;
     if pin.git.is_some() || pin.rev.is_some() {
         return Ok(Some(off_matrix_pin(
             &pin.name,

@@ -58,7 +58,7 @@ impl SecurityChecker {
     }
 
     pub fn load(&self, grants: &[Grant]) {
-        let mut map = self.grants.write().unwrap();
+        let mut map = sekai_types::locks::write(&self.grants);
         Self::replace_locked(&mut map, grants);
     }
 
@@ -68,7 +68,7 @@ impl SecurityChecker {
     where
         F: FnOnce() -> Result<Vec<Grant>, String>,
     {
-        let mut map = self.grants.write().unwrap();
+        let mut map = sekai_types::locks::write(&self.grants);
         let grants = load()?;
         Self::replace_locked(&mut map, &grants);
         Ok(())
@@ -84,14 +84,14 @@ impl SecurityChecker {
     }
 
     pub fn add_grant(&self, g: &Grant) {
-        let mut map = self.grants.write().unwrap();
+        let mut map = sekai_types::locks::write(&self.grants);
         map.entry(g.object_id.clone())
             .or_default()
             .insert(g.principal.clone(), (g.role.clone(), g.not_after_ms));
     }
 
     pub fn remove_grant(&self, object_id: &str, principal: &str) {
-        let mut map = self.grants.write().unwrap();
+        let mut map = sekai_types::locks::write(&self.grants);
         if let Some(m) = map.get_mut(object_id) {
             m.remove(principal);
             if m.is_empty() {
@@ -101,7 +101,7 @@ impl SecurityChecker {
     }
 
     pub fn can_access(&self, object_id: &str, principals: &[&str]) -> bool {
-        let map = self.grants.read().unwrap();
+        let map = sekai_types::locks::read(&self.grants);
         let m = match map.get(object_id) {
             Some(m) => m,
             // No ACL is world-readable, except a scratch output (ADR 0138):
@@ -114,7 +114,7 @@ impl SecurityChecker {
     }
 
     pub fn can_write(&self, object_id: &str, principals: &[&str]) -> bool {
-        let map = self.grants.read().unwrap();
+        let map = sekai_types::locks::read(&self.grants);
         let m = match map.get(object_id) {
             Some(m) => m,
             None => return !crate::sekai::adhoc_transform::is_scratch_object_id(object_id),
@@ -128,7 +128,7 @@ impl SecurityChecker {
     }
 
     pub fn can_admin(&self, object_id: &str, principals: &[&str]) -> bool {
-        let map = self.grants.read().unwrap();
+        let map = sekai_types::locks::read(&self.grants);
         let m = match map.get(object_id) {
             Some(m) => m,
             None => return false,

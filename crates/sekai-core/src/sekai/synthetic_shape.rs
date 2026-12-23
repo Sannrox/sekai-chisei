@@ -415,6 +415,10 @@ impl DomainGenerator for ShapeDomain {
         self.shape.object_types.clone()
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "ShapeDomain::new checked every kind has a definition"
+    )]
     fn build(&self, _spec: &Spec, rng: &mut Rng) -> DomainData {
         let mut objects = Vec::new();
         let mut by_kind: HashMap<&str, Vec<usize>> = HashMap::new();

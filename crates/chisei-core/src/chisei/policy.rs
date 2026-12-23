@@ -448,10 +448,7 @@ impl PolicyResolver {
     /// Every namespace-keyed map here trims its key, so route and context
     /// admission policies resolve for the same namespace spelling.
     pub fn set_namespace_policy(&self, ns: &str, p: Policy) {
-        self.namespace_policies
-            .lock()
-            .unwrap()
-            .insert(ns.trim().into(), p);
+        sekai_types::locks::lock(&self.namespace_policies).insert(ns.trim().into(), p);
     }
 
     pub fn set_context_admission_policy(
@@ -558,15 +555,13 @@ impl PolicyResolver {
     }
 
     pub fn effective_policy(&self, namespace: &str) -> Option<Policy> {
-        self.namespace_policies
-            .lock()
-            .unwrap()
+        sekai_types::locks::lock(&self.namespace_policies)
             .get(namespace.trim())
             .cloned()
     }
 
     pub fn effective_policy_for_scopes(&self, scopes: &[String]) -> Option<(String, Policy)> {
-        let policies = self.namespace_policies.lock().unwrap();
+        let policies = sekai_types::locks::lock(&self.namespace_policies);
         scopes.iter().find_map(|scope| {
             policies
                 .get(scope.trim())
@@ -584,7 +579,7 @@ impl PolicyResolver {
         let automatic = preferred_model == "auto";
         let preferred_model = if automatic { "" } else { preferred_model };
         // Then namespace
-        let nss = self.namespace_policies.lock().unwrap();
+        let nss = sekai_types::locks::lock(&self.namespace_policies);
         if let Some(p) = nss.get(namespace.trim()) {
             return self.apply_policy(p, preferred_runtime, preferred_model);
         }

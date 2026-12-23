@@ -532,6 +532,10 @@ pub fn simulate_create_step(
 /// The digest of a simulation: the canonical plan and what each step was
 /// predicted to do, against which object revision. Ids of the simulation
 /// and times are left out, so an unchanged world digests the same.
+#[expect(
+    clippy::expect_used,
+    reason = "a derived serializer with string keys cannot fail"
+)]
 pub fn simulation_digest(plan: &ProposedPlan, steps: &[StepSimulation]) -> String {
     #[derive(Serialize)]
     struct Canonical<'a> {

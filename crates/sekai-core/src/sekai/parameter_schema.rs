@@ -15,10 +15,10 @@ pub fn validate_parameters(schema_json: &str, parameters_json: &str) -> Result<(
         .ok_or_else(|| "parameters_json must be a JSON object".to_string())?;
     let properties = schema["properties"]
         .as_object()
-        .expect("validated parameter schema properties");
+        .ok_or("parameter schema properties required")?;
     let required = schema["required"]
         .as_array()
-        .expect("validated parameter schema required")
+        .ok_or("parameter schema required list missing")?
         .iter()
         .filter_map(Value::as_str)
         .collect::<BTreeSet<_>>();
@@ -146,11 +146,11 @@ fn validate_parameter_property(name: &str, property: &Value) -> Result<(), Strin
     }
     if let (Some(minimum), Some(maximum)) = (property.get("minimum"), property.get("maximum")) {
         let inverted = if parameter_type == "integer" {
-            integer_cmp(
-                json_integer(minimum).expect("validated integer minimum"),
-                json_integer(maximum).expect("validated integer maximum"),
-            )
-            .is_gt()
+            let bound = |value| {
+                json_integer(value)
+                    .ok_or_else(|| format!("parameter {name:?} bounds must be integers"))
+            };
+            integer_cmp(bound(minimum)?, bound(maximum)?).is_gt()
         } else {
             safe_number(name, minimum)? > safe_number(name, maximum)?
         };
@@ -173,7 +173,9 @@ fn validate_parameter_property(name: &str, property: &Value) -> Result<(), Strin
 }
 
 fn validate_parameter_value(name: &str, schema: &Value, value: &Value) -> Result<(), String> {
-    let parameter_type = schema["type"].as_str().expect("validated type");
+    let parameter_type = schema["type"]
+        .as_str()
+        .ok_or_else(|| format!("parameter {name:?} type required"))?;
     validate_primitive_type(name, parameter_type, value)?;
     if let Some(values) = schema.get("enum").and_then(Value::as_array) {
         let matches = if parameter_type == "number" {
@@ -191,7 +193,8 @@ fn validate_parameter_value(name: &str, schema: &Value, value: &Value) -> Result
         }
     }
     if parameter_type == "integer" {
-        let integer = json_integer(value).expect("validated integer parameter");
+        let integer =
+            json_integer(value).ok_or_else(|| format!("parameter {name:?} must be an integer"))?;
         if schema
             .get("minimum")
             .and_then(json_integer)

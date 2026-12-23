@@ -337,6 +337,7 @@ pub(crate) fn require_allowed_columns(
 }
 
 /// Column definitions of the scratch dataset, from its output rows.
+#[expect(clippy::expect_used, reason = "string tuples always serialize")]
 pub(crate) fn scratch_columns(rows: &[HashMap<String, String>]) -> String {
     let mut names: Vec<&String> = rows.iter().flat_map(|row| row.keys()).collect();
     names.sort();

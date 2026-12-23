@@ -129,6 +129,10 @@ fn parse_work_unit_default(args: &[String]) -> Result<SetBudgetWorkUnitDefaultRe
 
 /// Renders one row per scope level and metric. An unlimited level shows
 /// `unlimited` for its limit and remainder.
+#[expect(
+    clippy::expect_used,
+    reason = "a derived serializer with string keys cannot fail"
+)]
 pub fn render_usage(response: &GetBudgetUsageResponse, as_json: bool) -> String {
     if as_json {
         let levels = response

@@ -193,7 +193,7 @@ fn parse_polygon(value: &Value, invalid: &dyn Fn(&str) -> String) -> Result<Vec<
         return Err(invalid("polygon must contain at least four positions"));
     }
     let ring = read_positions(coords, "polygon", invalid)?;
-    if !points_equal(ring[0], *ring.last().expect("closed ring")) {
+    if !ring.last().is_some_and(|last| points_equal(ring[0], *last)) {
         return Err(invalid("polygon ring must be closed"));
     }
     Ok(ring)

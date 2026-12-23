@@ -8,6 +8,7 @@ pinned `rust:1.98.1-bookworm`.
 ```bash
 cargo fmt-check
 cargo clippy-all
+cargo clippy-lib
 cargo test-all
 ./build/release-images.sh
 docker compose --env-file _output/compose.env up

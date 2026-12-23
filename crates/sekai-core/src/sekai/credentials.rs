@@ -44,7 +44,7 @@ impl PrincipalCredentialStore {
     }
 
     pub fn load(&self, credentials: &[PrincipalCredential]) {
-        let mut map = self.by_hash.write().unwrap();
+        let mut map = sekai_types::locks::write(&self.by_hash);
         map.clear();
         for credential in credentials.iter().filter(|c| c.status == "active") {
             map.insert(credential.token_hash.clone(), credential.clone());
@@ -52,16 +52,18 @@ impl PrincipalCredentialStore {
     }
 
     pub fn load_credential(&self, credential: &PrincipalCredential) {
-        let mut map = self.by_hash.write().unwrap();
+        let mut map = sekai_types::locks::write(&self.by_hash);
         map.insert(credential.token_hash.clone(), credential.clone());
     }
 
     pub fn remove_hash(&self, token_hash: &str) {
-        self.by_hash.write().unwrap().remove(token_hash);
+        sekai_types::locks::write(&self.by_hash).remove(token_hash);
     }
 
     fn resolve_hashed(&self, token_hash: &str) -> Option<PrincipalCredential> {
-        self.by_hash.read().unwrap().get(token_hash).cloned()
+        sekai_types::locks::read(&self.by_hash)
+            .get(token_hash)
+            .cloned()
     }
 
     pub fn resolve(&self, token: &str) -> Option<PrincipalCredential> {
@@ -131,7 +133,7 @@ impl PrincipalCredentialStore {
     }
 
     pub fn has_any(&self) -> bool {
-        !self.by_hash.read().unwrap().is_empty()
+        !sekai_types::locks::read(&self.by_hash).is_empty()
     }
 }
 

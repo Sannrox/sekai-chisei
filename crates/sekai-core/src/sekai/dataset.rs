@@ -1008,8 +1008,8 @@ impl SekaiDb {
                 .map(|f| (&f.column, &f.op, &f.value))
                 .collect::<Vec<_>>(),
         )
-        .unwrap();
-        let cols = serde_json::to_string(&vt.columns).unwrap();
+        .map_err(|e| e.to_string())?;
+        let cols = serde_json::to_string(&vt.columns).map_err(|e| e.to_string())?;
         conn.execute("INSERT INTO sekai_virtual_tables (id,name,dataset_id,filters,columns,created) VALUES (?1,?2,?3,?4,?5,?6)",
             params![vt.id, vt.name, vt.dataset_id, filters, cols, vt.created]).map_err(|e| e.to_string())?;
         Ok(())

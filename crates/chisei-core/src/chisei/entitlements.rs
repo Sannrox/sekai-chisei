@@ -97,14 +97,11 @@ impl EntitlementRegistry {
     }
 
     pub fn assign(&self, assignment: TenantEntitlementAssignment) {
-        self.by_tenant
-            .write()
-            .unwrap()
-            .insert(assignment.tenant_id.clone(), assignment);
+        sekai_types::locks::write(&self.by_tenant).insert(assignment.tenant_id.clone(), assignment);
     }
 
     pub fn remove(&self, tenant_id: &str, now_ms: i64) {
-        let mut map = self.by_tenant.write().unwrap();
+        let mut map = sekai_types::locks::write(&self.by_tenant);
         if let Some(existing) = map.get_mut(tenant_id) {
             existing.removed = true;
             existing.assigned_at_ms = now_ms;
@@ -120,7 +117,7 @@ impl EntitlementRegistry {
             .tenant
             .as_ref()
             .ok_or(EntitlementError::TenantRequired)?;
-        let map = self.by_tenant.read().unwrap();
+        let map = sekai_types::locks::read(&self.by_tenant);
         let assignment = map
             .get(&tenant.tenant_id)
             .ok_or(EntitlementError::MissingAssignment)?;
@@ -168,7 +165,7 @@ impl EntitlementRegistry {
             .tenant
             .as_ref()
             .ok_or(EntitlementError::TenantRequired)?;
-        let map = self.by_tenant.read().unwrap();
+        let map = sekai_types::locks::read(&self.by_tenant);
         let assignment = map
             .get(&tenant.tenant_id)
             .ok_or(EntitlementError::MissingAssignment)?;

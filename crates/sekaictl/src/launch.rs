@@ -1265,6 +1265,10 @@ where
     .into())
 }
 
+#[expect(
+    unsafe_code,
+    reason = "called before a command starts work that reads the environment elsewhere"
+)]
 fn load_dotenv(path: &Path) {
     let Ok(contents) = std::fs::read_to_string(path) else {
         return;

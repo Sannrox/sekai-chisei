@@ -22,6 +22,7 @@ pub mod impact_class;
 pub mod json;
 pub mod lease;
 pub mod lineage;
+pub mod locks;
 pub mod markings;
 pub mod model_stage;
 pub mod model_version;

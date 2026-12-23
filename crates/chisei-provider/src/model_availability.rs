@@ -117,11 +117,7 @@ static CACHE: LazyLock<RwLock<AvailabilityCache>> =
 static REFRESH: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
 
 pub fn model_availability_snapshot() -> ModelAvailabilitySnapshot {
-    let snapshot = CACHE
-        .read()
-        .expect("model availability cache lock is not poisoned")
-        .latest
-        .clone();
+    let snapshot = sekai_types::locks::read(&CACHE).latest.clone();
     revalidate_snapshot(snapshot, &provider_registry_snapshot())
 }
 
@@ -184,9 +180,7 @@ pub async fn refresh_model_availability(
             .unwrap_or(DEFAULT_TTL_SECS),
     );
     if !force {
-        let cache = CACHE
-            .read()
-            .expect("model availability cache lock is not poisoned");
+        let cache = sekai_types::locks::read(&CACHE);
         if let Some(entry) = cache.entries.get(&cache_key)
             && entry.refreshed_at.is_some_and(|at| at.elapsed() < ttl)
         {
@@ -198,9 +192,7 @@ pub async fn refresh_model_availability(
         .timeout(Duration::from_secs(DISCOVERY_TIMEOUT_SECS))
         .build();
     let Ok(client) = client else {
-        return CACHE
-            .read()
-            .expect("model availability cache lock is not poisoned")
+        return sekai_types::locks::read(&CACHE)
             .entries
             .get(&cache_key)
             .map(|entry| entry.snapshot.clone())
@@ -276,9 +268,7 @@ pub async fn refresh_model_availability(
         );
     }
 
-    let mut cache = CACHE
-        .write()
-        .expect("model availability cache lock is not poisoned");
+    let mut cache = sekai_types::locks::write(&CACHE);
     let entry = cache.entries.entry(cache_key).or_default();
     for (provider, (models, live)) in discovered {
         if !live && let Some(existing) = entry.snapshot.models_by_provider.get(&provider) {

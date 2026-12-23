@@ -242,14 +242,13 @@ impl SekaiServiceImpl {
                 .unwrap_or_else(|| format!("catalog-invocation-{}", Uuid::new_v4().simple()))
         });
         let mut receipt_guard = None;
-        if let Some(capability_name) = &invoked_capability {
+        if let (Some(capability_name), Some(operation_id)) = (&invoked_capability, &operation_id) {
             let namespace = filter.namespace.as_deref().ok_or_else(|| {
                 Status::invalid_argument("catalog invocation requires a namespace filter")
             })?;
             let kind = filter.kind.as_deref().ok_or_else(|| {
                 Status::invalid_argument("catalog object query requires a kind filter")
             })?;
-            let operation_id = operation_id.as_ref().unwrap();
             let actor = principals.first().cloned().unwrap_or_default();
             receipt_guard = Some(CatalogInvocation::begin(
                 self.db.runtime(),
@@ -415,7 +414,7 @@ impl SekaiServiceImpl {
         {
             receipt_guard
                 .as_mut()
-                .unwrap()
+                .ok_or_else(|| Status::internal("catalog invocation has no receipt"))?
                 .finalize("allow", "succeeded")?;
             response.metadata_mut().insert(
                 "x-sekai-operation-id",

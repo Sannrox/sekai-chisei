@@ -971,6 +971,10 @@ fn ensure_namespace_capacity(db: &RuntimeDb, namespace: &str, kind: &str) -> Res
     Ok(())
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "a derived serializer with string keys cannot fail"
+)]
 fn profile_to_object(profile: &GovernedFactProfile) -> Object {
     Object {
         id: profile.object_id.clone(),

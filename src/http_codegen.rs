@@ -14,6 +14,10 @@ pub struct HttpMethod {
     pub rpc: String,
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "the table is compiled in and checked by tests"
+)]
 pub fn http_unary_methods() -> Vec<HttpMethod> {
     RpcMaturityTable::load()
         .expect("embedded rpc maturity table")

@@ -278,6 +278,10 @@ pub fn memory_sekai_with_chisei_schema() -> SekaiDb {
 }
 
 #[doc(hidden)]
+#[expect(
+    clippy::expect_used,
+    reason = "startup constructor; a store that cannot take its schema must not start"
+)]
 pub fn open_sekai_with_chisei_schema(path: &str) -> SekaiDb {
     let db = SekaiDb::new(path).expect("open sqlite");
     db.migrate_chisei_families()

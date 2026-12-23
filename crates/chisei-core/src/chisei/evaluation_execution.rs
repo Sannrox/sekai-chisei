@@ -292,6 +292,7 @@ impl ExternalHttpEvaluator {
         self.secret_override.clone().or_else(Self::shared_secret)
     }
 
+    #[expect(clippy::expect_used, reason = "HMAC accepts a key of any length")]
     fn signature(secret: &str, request_digest: &str) -> String {
         let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes())
             .expect("HMAC accepts keys of every non-empty length");
@@ -318,6 +319,7 @@ impl ExternalHttpEvaluator {
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
     }
 
+    #[expect(clippy::expect_used, reason = "HMAC accepts a key of any length")]
     fn response_signature_valid(
         secret: &str,
         request_digest: &str,
@@ -580,6 +582,10 @@ impl Drop for EvaluatorThreadPermit {
 }
 
 impl Default for DeterministicEvaluatorRegistry {
+    #[expect(
+        clippy::expect_used,
+        reason = "the default capacity is a constant within bounds"
+    )]
     fn default() -> Self {
         Self::with_thread_capacity(DEFAULT_EVALUATOR_THREAD_CAPACITY)
             .expect("default evaluator thread capacity is valid")
@@ -856,6 +862,10 @@ struct RegisteredStochasticEvaluator {
 }
 
 impl Default for StochasticEvaluatorRegistry {
+    #[expect(
+        clippy::expect_used,
+        reason = "the default capacity is a constant within bounds"
+    )]
     fn default() -> Self {
         Self::with_thread_capacity(DEFAULT_EVALUATOR_THREAD_CAPACITY)
             .expect("default stochastic evaluator thread capacity is valid")

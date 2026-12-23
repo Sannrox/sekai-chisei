@@ -191,16 +191,14 @@ impl MemoryInvitationHooks {
     }
 
     pub fn seed_owner(&self, tenant_id: &str, subject: &str) {
-        self.memberships
-            .write()
-            .unwrap()
+        sekai_types::locks::write(&self.memberships)
             .entry(tenant_id.into())
             .or_default()
             .insert(subject.into(), InvitationRole::Owner);
     }
 
     pub fn audit_log(&self) -> Vec<InvitationAuditEvent> {
-        self.audit.read().unwrap().clone()
+        sekai_types::locks::read(&self.audit).clone()
     }
 
     fn record(
@@ -212,7 +210,7 @@ impl MemoryInvitationHooks {
         outcome: &'static str,
         detail: impl Into<String>,
     ) {
-        self.audit.write().unwrap().push(InvitationAuditEvent {
+        sekai_types::locks::write(&self.audit).push(InvitationAuditEvent {
             action,
             invitation_id: invitation_id.into(),
             tenant_id: tenant_id.into(),
@@ -255,12 +253,12 @@ impl MemoryInvitationHooks {
             ));
         }
         let secret_hash = hash_secret(secret);
-        if self.by_hash.read().unwrap().contains_key(&secret_hash) {
+        if sekai_types::locks::read(&self.by_hash).contains_key(&secret_hash) {
             return Err(InvitationError::Invalid(
                 "invitation secret collision".into(),
             ));
         }
-        let mut id_guard = self.next_id.write().unwrap();
+        let mut id_guard = sekai_types::locks::write(&self.next_id);
         let invitation_id = format!("inv-{}", *id_guard);
         *id_guard += 1;
         drop(id_guard);
@@ -278,14 +276,8 @@ impl MemoryInvitationHooks {
             role_version: 1,
         };
         let view = to_view(&stored);
-        self.invitations
-            .write()
-            .unwrap()
-            .insert(invitation_id.clone(), stored);
-        self.by_hash
-            .write()
-            .unwrap()
-            .insert(secret_hash, invitation_id.clone());
+        sekai_types::locks::write(&self.invitations).insert(invitation_id.clone(), stored);
+        sekai_types::locks::write(&self.by_hash).insert(secret_hash, invitation_id.clone());
         self.record(
             "create",
             &invitation_id,
@@ -304,10 +296,7 @@ impl MemoryInvitationHooks {
     ) -> Result<InvitationView, InvitationError> {
         let stored = self.lookup_by_secret(raw_secret)?;
         self.materialize_status(&stored.invitation_id, now_ms)?;
-        let inv = self
-            .invitations
-            .read()
-            .unwrap()
+        let inv = sekai_types::locks::read(&self.invitations)
             .get(&stored.invitation_id)
             .cloned()
             .ok_or(InvitationError::NotFound)?;
@@ -321,7 +310,7 @@ impl MemoryInvitationHooks {
         now_ms: i64,
     ) -> Result<InvitationView, InvitationError> {
         let subject = &actor.principal.subject;
-        let mut map = self.invitations.write().unwrap();
+        let mut map = sekai_types::locks::write(&self.invitations);
         let inv = map
             .get_mut(invitation_id)
             .ok_or(InvitationError::NotFound)?;
@@ -369,7 +358,7 @@ impl MemoryInvitationHooks {
         };
         self.materialize_status(&invitation_id, now_ms)?;
 
-        let mut map = self.invitations.write().unwrap();
+        let mut map = sekai_types::locks::write(&self.invitations);
         let inv = map
             .get_mut(&invitation_id)
             .ok_or(InvitationError::NotFound)?;
@@ -470,7 +459,7 @@ impl MemoryInvitationHooks {
         // Membership write outside invitation lock to avoid deadlocks; re-check.
         if let Some(role) = self.membership_role(&tenant_id, subject) {
             // Already a member: consume invitation without changing the stored role.
-            let mut map = self.invitations.write().unwrap();
+            let mut map = sekai_types::locks::write(&self.invitations);
             if let Some(inv) = map.get_mut(&invitation_id) {
                 inv.status = InvitationStatus::Accepted;
                 inv.accepted_subject = Some(subject.clone());
@@ -493,7 +482,7 @@ impl MemoryInvitationHooks {
 
         self.add_membership(&tenant_id, subject, proposed_role)?;
         {
-            let mut map = self.invitations.write().unwrap();
+            let mut map = sekai_types::locks::write(&self.invitations);
             if let Some(inv) = map.get_mut(&invitation_id) {
                 inv.status = InvitationStatus::Accepted;
                 inv.accepted_subject = Some(subject.clone());
@@ -516,9 +505,7 @@ impl MemoryInvitationHooks {
     }
 
     fn membership_role(&self, tenant_id: &str, subject: &str) -> Option<InvitationRole> {
-        self.memberships
-            .read()
-            .unwrap()
+        sekai_types::locks::read(&self.memberships)
             .get(tenant_id)
             .and_then(|members| members.get(subject).copied())
     }
@@ -529,7 +516,7 @@ impl MemoryInvitationHooks {
         tenant_id: &str,
         subject: &str,
     ) -> Result<(), InvitationError> {
-        let map = self.memberships.read().unwrap();
+        let map = sekai_types::locks::read(&self.memberships);
         let Some(members) = map.get(tenant_id) else {
             return Ok(());
         };
@@ -548,17 +535,11 @@ impl MemoryInvitationHooks {
 
     fn lookup_by_secret(&self, raw_secret: &str) -> Result<StoredInvitation, InvitationError> {
         let hash = hash_secret(raw_secret);
-        let id = self
-            .by_hash
-            .read()
-            .unwrap()
+        let id = sekai_types::locks::read(&self.by_hash)
             .get(&hash)
             .cloned()
             .ok_or(InvitationError::NotFound)?;
-        let inv = self
-            .invitations
-            .read()
-            .unwrap()
+        let inv = sekai_types::locks::read(&self.invitations)
             .get(&id)
             .cloned()
             .ok_or(InvitationError::NotFound)?;
@@ -573,7 +554,7 @@ impl MemoryInvitationHooks {
 
     /// Enterprise may mark a pending invitation's role as modified.
     pub fn mark_role_modified(&self, invitation_id: &str) -> Result<(), InvitationError> {
-        let mut map = self.invitations.write().unwrap();
+        let mut map = sekai_types::locks::write(&self.invitations);
         let inv = map
             .get_mut(invitation_id)
             .ok_or(InvitationError::NotFound)?;
@@ -582,7 +563,7 @@ impl MemoryInvitationHooks {
     }
 
     fn materialize_status(&self, invitation_id: &str, now_ms: i64) -> Result<(), InvitationError> {
-        let mut map = self.invitations.write().unwrap();
+        let mut map = sekai_types::locks::write(&self.invitations);
         let inv = map
             .get_mut(invitation_id)
             .ok_or(InvitationError::NotFound)?;
@@ -596,9 +577,7 @@ impl MemoryInvitationHooks {
 impl MembershipDirectory for MemoryInvitationHooks {
     fn is_tenant_admin(&self, tenant_id: &str, subject: &str) -> bool {
         matches!(
-            self.memberships
-                .read()
-                .unwrap()
+            sekai_types::locks::read(&self.memberships)
                 .get(tenant_id)
                 .and_then(|m| m.get(subject)),
             Some(InvitationRole::Admin | InvitationRole::Owner)
@@ -606,18 +585,14 @@ impl MembershipDirectory for MemoryInvitationHooks {
     }
 
     fn owner_count(&self, tenant_id: &str) -> usize {
-        self.memberships
-            .read()
-            .unwrap()
+        sekai_types::locks::read(&self.memberships)
             .get(tenant_id)
             .map(|m| m.values().filter(|r| **r == InvitationRole::Owner).count())
             .unwrap_or(0)
     }
 
     fn has_membership(&self, tenant_id: &str, subject: &str) -> bool {
-        self.memberships
-            .read()
-            .unwrap()
+        sekai_types::locks::read(&self.memberships)
             .get(tenant_id)
             .is_some_and(|m| m.contains_key(subject))
     }
@@ -628,9 +603,7 @@ impl MembershipDirectory for MemoryInvitationHooks {
         subject: &str,
         role: InvitationRole,
     ) -> Result<(), InvitationError> {
-        self.memberships
-            .write()
-            .unwrap()
+        sekai_types::locks::write(&self.memberships)
             .entry(tenant_id.into())
             .or_default()
             .insert(subject.into(), role);

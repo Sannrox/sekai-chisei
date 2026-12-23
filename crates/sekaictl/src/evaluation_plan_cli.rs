@@ -772,7 +772,9 @@ async fn validate_live_references(
                     })?;
                 invariants.insert(invariant_id.clone(), fact);
             }
-            let invariant = invariants.get(invariant_id).expect("invariant inserted");
+            let invariant = invariants
+                .get(invariant_id)
+                .ok_or_else(|| compatibility_error("governed-fact response omitted invariant"))?;
             if invariant.namespace != plan.namespace
                 || invariant.fact_type != "invariant"
                 || invariant.status != "active"

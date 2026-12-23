@@ -251,7 +251,8 @@ impl EgressLog {
             state.active_bytes = 0;
         }
         let line = encode_record(&record);
-        let path = segment_path(&self.dir, *state.segments.last().expect("active segment"));
+        let active = state.segments.last().ok_or("no active log segment")?;
+        let path = segment_path(&self.dir, *active);
         let written = OpenOptions::new()
             .append(true)
             .open(&path)
@@ -382,6 +383,10 @@ fn checksum(json: &[u8]) -> String {
         .collect()
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "a derived serializer with string keys cannot fail"
+)]
 fn encode_record(record: &LogRecord) -> Vec<u8> {
     let json = serde_json::to_vec(record).expect("log records serialize");
     let mut line = checksum(&json).into_bytes();
@@ -510,6 +515,10 @@ fn log_for_reader<'a>(
 }
 
 /// `GET /_chisei/log?after=<seq>&limit=<n>`: records after a sequence, in order.
+#[expect(
+    clippy::expect_used,
+    reason = "a derived serializer with string keys cannot fail"
+)]
 pub(super) async fn read_egress_log(
     State(state): State<GatewayState>,
     headers: HeaderMap,

@@ -204,6 +204,10 @@ fn initialize(params: Value) -> Result<Value, Value> {
     }))
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "a derived serializer with string keys cannot fail"
+)]
 async fn list_tools<S>(surface: &S) -> Result<Value, Value>
 where
     S: NativeSurface,
@@ -1091,6 +1095,10 @@ fn tool_success(operation_id: &str, output_type: &str, output: Value) -> Value {
     })
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "a derived serializer with string keys cannot fail"
+)]
 fn tool_error(code: &str, message: &str, capability: &str, operation_id: &str) -> Value {
     let error = ProjectedError {
         code: code.into(),
@@ -1107,6 +1115,10 @@ fn tool_error(code: &str, message: &str, capability: &str, operation_id: &str) -
     })
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "a derived serializer with string keys cannot fail"
+)]
 fn tool_error_from_adapter(error: AdapterError, capability: &str, operation_id: &str) -> Value {
     match error {
         AdapterError::Projected(mut projected) => {

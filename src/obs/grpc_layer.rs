@@ -228,6 +228,10 @@ fn parse_grpc_path(path: &str) -> (String, String) {
 /// Sekai and Chisei come from the checked-in proto inventories so adding an
 /// RPC does not require a second edit here. Health is the well-known tonic
 /// service registered next to them. Unknown paths stay unlabelled.
+#[expect(
+    clippy::expect_used,
+    reason = "the table is compiled in and checked by tests"
+)]
 fn served_rpc_index() -> &'static HashMap<&'static str, HashSet<&'static str>> {
     static INDEX: OnceLock<HashMap<&'static str, HashSet<&'static str>>> = OnceLock::new();
     INDEX.get_or_init(|| {

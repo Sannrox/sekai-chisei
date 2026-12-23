@@ -151,13 +151,12 @@ pub fn host_limit(requested: u64, max: u64) -> u64 {
 
 pub fn quote_ident(name: &str) -> Result<String, TransformError> {
     let trimmed = name.trim();
-    if trimmed.is_empty() {
+    let mut chars = trimmed.chars();
+    let Some(first) = chars.next() else {
         return Err(TransformError::InvalidArgument(
             "identifier required".into(),
         ));
-    }
-    let mut chars = trimmed.chars();
-    let first = chars.next().expect("non-empty");
+    };
     if !first.is_ascii_alphabetic() && first != '_' {
         return Err(TransformError::InvalidArgument(
             "identifier must start with a letter".into(),

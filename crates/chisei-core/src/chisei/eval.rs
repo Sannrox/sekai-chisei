@@ -191,7 +191,7 @@ impl EvalStore {
         if let Some(db) = &self.db {
             return db.put_eval_suite(&suite);
         }
-        let mut suites = self.suites.lock().unwrap();
+        let mut suites = sekai_types::locks::lock(&self.suites);
         match suites.get(&suite.id) {
             Some(existing) if existing == &suite => Ok(()),
             Some(_) if suite.id.starts_with("sampling-") => {
@@ -212,7 +212,7 @@ impl EvalStore {
                 None
             });
         }
-        self.suites.lock().unwrap().get(id).cloned()
+        sekai_types::locks::lock(&self.suites).get(id).cloned()
     }
     pub fn list_suites(&self) -> Vec<Suite> {
         if let Some(db) = &self.db {
@@ -221,7 +221,10 @@ impl EvalStore {
                 Vec::new()
             });
         }
-        self.suites.lock().unwrap().values().cloned().collect()
+        sekai_types::locks::lock(&self.suites)
+            .values()
+            .cloned()
+            .collect()
     }
 
     pub fn create_run(&self, r: Run) {
@@ -233,7 +236,7 @@ impl EvalStore {
         if let Some(db) = &self.db {
             return db.put_eval_run(&run);
         }
-        let mut runs = self.runs.lock().unwrap();
+        let mut runs = sekai_types::locks::lock(&self.runs);
         match runs.get(&run.id) {
             Some(existing) if existing == &run => Ok(()),
             Some(_) => Err(format!("eval run {:?} is immutable", run.id)),
@@ -250,7 +253,7 @@ impl EvalStore {
                 None
             });
         }
-        self.runs.lock().unwrap().get(id).cloned()
+        sekai_types::locks::lock(&self.runs).get(id).cloned()
     }
     pub fn list_runs(&self, suite_id: &str) -> Vec<Run> {
         if let Some(db) = &self.db {
@@ -259,9 +262,7 @@ impl EvalStore {
                 Vec::new()
             });
         }
-        self.runs
-            .lock()
-            .unwrap()
+        sekai_types::locks::lock(&self.runs)
             .values()
             .filter(|r| r.suite_id == suite_id)
             .cloned()
@@ -275,7 +276,9 @@ impl EvalStore {
         if let Some(db) = &self.db {
             return db.get_eval_suite_record_for_gate(suite_id);
         }
-        let suite = self.suites.lock().unwrap().get(suite_id).cloned();
+        let suite = sekai_types::locks::lock(&self.suites)
+            .get(suite_id)
+            .cloned();
         if suite
             .as_ref()
             .is_some_and(|suite| suite.cases.len() > EVAL_GATE_MAX_CASES)
@@ -299,10 +302,7 @@ impl EvalStore {
         if let Some(db) = &self.db {
             return db.get_latest_eval_run_record_for_gate(suite_id, config_ref, max_timestamp_ms);
         }
-        let run = self
-            .runs
-            .lock()
-            .unwrap()
+        let run = sekai_types::locks::lock(&self.runs)
             .values()
             .filter(|run| {
                 run.suite_id == suite_id
@@ -336,7 +336,7 @@ impl EvalStore {
         if let Some(db) = &self.db {
             return db.put_eval_iteration(&iteration);
         }
-        let mut iterations = self.iterations.lock().unwrap();
+        let mut iterations = sekai_types::locks::lock(&self.iterations);
         match iterations.get(&iteration.id) {
             Some(existing) if existing == &iteration => Ok(()),
             Some(_) => Err(format!("eval iteration {:?} is immutable", iteration.id)),
@@ -350,7 +350,7 @@ impl EvalStore {
     /// Drop all but the newest `keep` runs for a suite from memory (newest by timestamp). Used to
     /// bound the runs a continuous producer (the scoring job) accumulates for its synthetic suites.
     pub fn retain_recent_runs(&self, suite_id: &str, keep: usize) {
-        let mut runs = self.runs.lock().unwrap();
+        let mut runs = sekai_types::locks::lock(&self.runs);
         let mut ordered: Vec<(String, i64)> = runs
             .values()
             .filter(|r| r.suite_id == suite_id)
@@ -367,7 +367,7 @@ impl EvalStore {
 
     /// Drop all but the newest `keep` iterations for a suite from memory (newest by `created`).
     pub fn retain_recent_iterations(&self, suite_id: &str, keep: usize) {
-        let mut iterations = self.iterations.lock().unwrap();
+        let mut iterations = sekai_types::locks::lock(&self.iterations);
         let mut ordered: Vec<(String, i64)> = iterations
             .values()
             .filter(|i| i.suite_id == suite_id)
@@ -398,9 +398,7 @@ impl EvalStore {
                     })
             }
         } else {
-            self.iterations
-                .lock()
-                .unwrap()
+            sekai_types::locks::lock(&self.iterations)
                 .values()
                 .filter(|iteration| suite_id.is_empty() || iteration.suite_id == suite_id)
                 .cloned()

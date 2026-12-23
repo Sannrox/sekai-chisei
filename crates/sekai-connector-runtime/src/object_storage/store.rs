@@ -341,6 +341,7 @@ struct Signing<'a> {
 
 /// The `Authorization` header of a Signature Version 4 request for the
 /// `s3` service.
+#[expect(clippy::expect_used, reason = "HMAC accepts a key of any length")]
 fn sign(request: &Signing<'_>) -> String {
     let headers = BTreeMap::from([
         ("host", request.host),

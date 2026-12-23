@@ -241,12 +241,8 @@ where
 }
 
 pub fn provider_registry_snapshot() -> ProviderRegistry {
-    request_scoped_provider_registry().unwrap_or_else(|| {
-        AUTHORITATIVE_PROVIDER_REGISTRY
-            .read()
-            .expect("provider registry lock is not poisoned")
-            .clone()
-    })
+    request_scoped_provider_registry()
+        .unwrap_or_else(|| sekai_types::locks::read(&AUTHORITATIVE_PROVIDER_REGISTRY).clone())
 }
 
 /// The request-scoped registry when one is installed for this execution.

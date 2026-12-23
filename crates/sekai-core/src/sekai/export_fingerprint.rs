@@ -490,6 +490,7 @@ fn looks_like_timestamp(value: &str) -> bool {
     value.contains('T') && value.contains('-') && value.len() >= 10
 }
 
+#[expect(clippy::expect_used, reason = "`next` is 0 to 9")]
 fn set_last_digit_parity(value: &str, odd: bool) -> String {
     let value = value.trim();
     let mut chars: Vec<char> = value.chars().collect();

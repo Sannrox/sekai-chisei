@@ -55,8 +55,9 @@ impl PostgresDb {
                 &format!("SELECT {SCOPE_COLUMNS} FROM sekai_contention_scopes WHERE id=$1"),
                 &[&id],
             )
-            .map(|row| row.map(row_to_scope))
-            .map_err(string)
+            .map_err(string)?
+            .map(row_to_scope)
+            .transpose()
     }
 
     pub fn list_contention_scopes(&self) -> Result<Vec<ContentionScope>, String> {
@@ -65,8 +66,10 @@ impl PostgresDb {
                 &format!("SELECT {SCOPE_COLUMNS} FROM sekai_contention_scopes ORDER BY name,id"),
                 &[],
             )
-            .map(|rows| rows.into_iter().map(row_to_scope).collect())
-            .map_err(string)
+            .map_err(string)?
+            .into_iter()
+            .map(row_to_scope)
+            .collect()
     }
 
     pub fn contention_scope_chain(&self, scope_id: &str) -> Result<Vec<ContentionScope>, String> {
@@ -110,8 +113,9 @@ impl PostgresDb {
                 &format!("SELECT {WORK_COLUMNS} FROM sekai_work_units WHERE id=$1"),
                 &[&id],
             )
-            .map(|row| row.map(row_to_work))
-            .map_err(string)
+            .map_err(string)?
+            .map(row_to_work)
+            .transpose()
     }
 
     pub fn get_work_unit_by_idempotency_key(&self, key: &str) -> Result<Option<WorkUnit>, String> {
@@ -123,8 +127,9 @@ impl PostgresDb {
                 &format!("SELECT {WORK_COLUMNS} FROM sekai_work_units WHERE idempotency_key=$1"),
                 &[&key],
             )
-            .map(|row| row.map(row_to_work))
-            .map_err(string)
+            .map_err(string)?
+            .map(row_to_work)
+            .transpose()
     }
 
     pub fn update_work_unit(&self, work: &WorkUnit) -> Result<(), String> {
@@ -204,8 +209,10 @@ impl PostgresDb {
         let refs = refs(&values);
         self.connection()?
             .query(&sql, &refs)
-            .map(|rows| rows.into_iter().map(row_to_work).collect())
-            .map_err(string)
+            .map_err(string)?
+            .into_iter()
+            .map(row_to_work)
+            .collect()
     }
 
     pub fn create_reservation(&self, reservation: &Reservation) -> Result<(), String> {
@@ -401,6 +408,7 @@ impl PostgresDb {
             )
             .map_err(string)?
             .map(row_to_work)
+            .transpose()?
             .ok_or_else(|| WorkUnitStoreError::Rejected("work unit not found".into()))?;
         if work.status != WORK_UNIT_STATUS_PENDING {
             return Ok(AdmissionResult {
@@ -417,7 +425,7 @@ impl PostgresDb {
         let pending = tx.query(
             &format!("SELECT {WORK_COLUMNS} FROM sekai_work_units WHERE status=$1 ORDER BY created_at,id FOR UPDATE"),
             &[&WORK_UNIT_STATUS_PENDING],
-        ).map_err(string)?.into_iter().map(row_to_work).collect::<Vec<_>>();
+        ).map_err(string)?.into_iter().map(row_to_work).collect::<Result<Vec<_>, _>>()?;
         let mut older = 0;
         for other in pending {
             if other.id == work.id {
@@ -649,7 +657,8 @@ impl PostgresDb {
         }
         .map_err(string)?;
         let mut summary = ReconcileSummary::default();
-        for mut work in rows.into_iter().map(row_to_work) {
+        for work in rows.into_iter().map(row_to_work) {
+            let mut work = work?;
             let reservations = tx
                 .query(
                     &format!(
@@ -971,6 +980,7 @@ fn locked_work(client: &mut impl GenericClient, id: &str) -> Result<WorkUnit, Wo
         )
         .map_err(string)?
         .map(row_to_work)
+        .transpose()?
         .ok_or_else(|| WorkUnitStoreError::Rejected("work unit not found".into()))
 }
 fn scope_chain(
@@ -995,6 +1005,7 @@ fn scope_chain(
             )
             .map_err(string)?
             .map(row_to_scope)
+            .transpose()?
             .ok_or_else(|| WorkUnitStoreError::Rejected(format!("scope not found: {id}")))?;
         current = scope.parent_scope_id.clone();
         chain.push(scope);
@@ -1090,22 +1101,22 @@ fn parse_token(token: &str) -> Option<(i64, String)> {
 fn string(error: impl ToString) -> String {
     error.to_string()
 }
-fn row_to_scope(row: Row) -> ContentionScope {
-    ContentionScope {
+fn row_to_scope(row: Row) -> Result<ContentionScope, String> {
+    Ok(ContentionScope {
         id: row.get(0),
         name: row.get(1),
         parent_scope_id: row.get(2),
-        max_concurrency: narrow(row.get(3), "max_concurrency"),
+        max_concurrency: narrow(row.get(3), "max_concurrency")?,
         admission_policy: row.get(4),
-        heartbeat_ttl_seconds: narrow(row.get(5), "heartbeat_ttl_seconds"),
-        timeout_seconds: narrow(row.get(6), "timeout_seconds"),
+        heartbeat_ttl_seconds: narrow(row.get(5), "heartbeat_ttl_seconds")?,
+        timeout_seconds: narrow(row.get(6), "timeout_seconds")?,
         owner_principal: row.get(7),
         created: row.get(8),
         updated: row.get(9),
-    }
+    })
 }
-fn row_to_work(row: Row) -> WorkUnit {
-    WorkUnit {
+fn row_to_work(row: Row) -> Result<WorkUnit, String> {
+    Ok(WorkUnit {
         id: row.get(0),
         kind: row.get(1),
         actor: row.get(2),
@@ -1113,9 +1124,9 @@ fn row_to_work(row: Row) -> WorkUnit {
         status: row.get(4),
         requested_spec: row.get(5),
         scope_id: row.get(6),
-        priority: narrow(row.get(7), "priority"),
-        timeout_seconds: narrow(row.get(8), "timeout_seconds"),
-        heartbeat_ttl_seconds: narrow(row.get(9), "heartbeat_ttl_seconds"),
+        priority: narrow(row.get(7), "priority")?,
+        timeout_seconds: narrow(row.get(8), "timeout_seconds")?,
+        heartbeat_ttl_seconds: narrow(row.get(9), "heartbeat_ttl_seconds")?,
         created_at: row.get(10),
         admitted_at: row.get(11),
         started_at: row.get(12),
@@ -1127,7 +1138,7 @@ fn row_to_work(row: Row) -> WorkUnit {
         creator_principal: row.get(18),
         idempotency_key: row.get(19),
         updated_at: row.get(20),
-    }
+    })
 }
 fn row_to_reservation(row: Row) -> Reservation {
     Reservation {
@@ -1169,6 +1180,6 @@ fn row_to_request(row: Row) -> RequestDedup {
     }
 }
 
-fn narrow(value: i64, field: &str) -> i32 {
-    i32::try_from(value).unwrap_or_else(|_| panic!("PostgreSQL {field} value exceeds i32"))
+fn narrow(value: i64, field: &str) -> Result<i32, String> {
+    i32::try_from(value).map_err(|_| format!("PostgreSQL {field} value exceeds i32"))
 }

@@ -248,6 +248,7 @@ impl ChiseiServiceImpl {
 
     /// Test harness hook: admit all context in `namespaces` on this
     /// instance's in-memory resolver. Used by root gateway tests.
+    #[expect(clippy::expect_used, reason = "test hook with a constant policy")]
     pub fn seed_allow_by_default_context_admission(&self, namespaces: &[&str]) {
         for namespace in namespaces {
             self.policy
@@ -259,6 +260,10 @@ impl ChiseiServiceImpl {
         }
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "startup only; the evaluator registry is compiled in"
+    )]
     pub fn new(db: impl Into<crate::chisei_store::ChiseiStore>, config: Config) -> Self {
         Self::new_with_evaluator_registries(
             db,
@@ -373,6 +378,10 @@ impl ChiseiServiceImpl {
         self.active_promotions.clone()
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "startup only; the evaluator registry is compiled in"
+    )]
     pub fn with_budget(
         db: impl Into<crate::chisei_store::ChiseiStore>,
         config: Config,
@@ -608,10 +617,7 @@ impl ChiseiServiceImpl {
         plan: ExecutionPlan,
         enterprise_authority: Option<String>,
     ) {
-        let mut plans = self
-            .planned_executions
-            .lock()
-            .expect("planned executions poisoned");
+        let mut plans = sekai_types::locks::lock(&self.planned_executions);
         prune_expired_plans(&mut plans);
         let inserted_plan_id = plan.plan_id.clone();
         plans.insert(

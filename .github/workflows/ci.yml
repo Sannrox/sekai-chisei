@@ -121,6 +121,7 @@ jobs:
       # Main writes this cache from reviewed code, and the job publishes nothing.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2 # zizmor: ignore[cache-poisoning]
       - run: cargo clippy-all
+      - run: cargo clippy-lib
 
   # Required check: it computes its own scope rather than needing `changes`,
   # because a required job skipped after a failed dependency reads as passed.
