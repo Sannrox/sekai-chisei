@@ -315,3 +315,28 @@ fn an_invalid_model_price_table_refuses_boot() {
     }
     assert!(!cwd.path().join("data").exists());
 }
+
+/// Insecure mode serves every caller as `local`, so each server refuses a
+/// network bind before it listens or opens a store (#3610).
+#[test]
+fn insecure_mode_on_a_network_bind_refuses_boot() {
+    let cwd = tempdir().unwrap();
+    for bin in [
+        env!("CARGO_BIN_EXE_sekai-chisei"),
+        env!("CARGO_BIN_EXE_sekai-plane"),
+        env!("CARGO_BIN_EXE_chisei-plane"),
+    ] {
+        for bind in ["0.0.0.0", "[::]"] {
+            let stderr = crate::refused_boot_output(
+                server_command(bin, cwd.path(), free_port(), &[("SEKAI_BIND", bind)]),
+                &format!("insecure bind {bind}"),
+            );
+            assert!(
+                stderr.contains(&format!("SEKAI_BIND={bind}"))
+                    && stderr.contains("SEKAI_INSECURE=1"),
+                "{stderr}"
+            );
+        }
+    }
+    assert!(!cwd.path().join("data").exists());
+}

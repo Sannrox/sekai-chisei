@@ -154,7 +154,7 @@ fn mcp_refusal(bind: &str, tls: bool) -> Option<&'static str> {
     (!tls && !is_loopback(bind)).then_some(MCP_NEEDS_TLS)
 }
 
-fn is_loopback(bind: &str) -> bool {
+pub(crate) fn is_loopback(bind: &str) -> bool {
     matches!(bind, "127.0.0.1" | "::1" | "localhost")
 }
 

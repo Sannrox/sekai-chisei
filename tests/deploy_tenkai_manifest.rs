@@ -64,4 +64,8 @@ fn tenkai_install_sets_compose_dest_pair_and_matches_crate_version() {
         !install.contains("SEKAI_SHARED_STORE=1"),
         "dest-pair is the compose default; retired single-store variables must stay unset"
     );
+    assert!(
+        !install.contains("-e SEKAI_INSECURE=1"),
+        "the container binds 0.0.0.0, where the server refuses insecure mode"
+    );
 }
