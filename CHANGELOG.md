@@ -21,6 +21,7 @@ Upgrade notes:
 
 - `TraceExport` samples can no longer decode into far more memory than their size suggests. In 1.4.0 through 4.0.0, an authenticated caller who administers a namespace, or ran an export in it, could exhaust the server's memory with a small CSV or Parquet sample.
 - Model discovery no longer follows redirects. In 0.2.0 through 4.0.0, an Anthropic base URL that answered discovery with a redirect to another host received the operator's Anthropic API key there. A configured provider base URL must now be the final one. If yours may have redirected, rotate the key.
+- `serde_json` is updated to 1.0.157, which bounds how deeply nested JSON from callers can be (RUSTSEC-2026-0650).
 
 ### Breaking
 
