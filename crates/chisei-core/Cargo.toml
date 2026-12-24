@@ -24,7 +24,7 @@ reqwest = { version = "0.12", default-features = false, features = [
 chrono = { version = "0.4", features = ["serde"] }
 ed25519-dalek = "2"
 hmac = "0.12"
-metrics = "0.24"
+metrics = "0.25"
 postgres = { version = "0.19", default-features = false, features = [
     "with-chrono-0_4",
     "with-serde_json-1",
