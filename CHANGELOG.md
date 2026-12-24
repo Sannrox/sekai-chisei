@@ -6,6 +6,40 @@ pull request body, which becomes the squash commit; at release,
 
 ## Unreleased
 
+## 4.1.0
+
+Upgrade notes:
+
+- Server and protocol family version is 4.1.0. `sekai-proto` stays 4.0.0. Tenkai products stay on `chisei.admin-rpc` 1.1.0 and `chisei.enterprise-rpc` 1.0.0.
+- No store migration and no proto change. A 4.0.0 SQLite or PostgreSQL store opens on 4.1.0 unchanged. A binary or image rollback to 4.0.0 does not need a schema undo, but 4.0.0 does not know the `mysql_capture` connector type; remove those Sources first.
+- Update soon if callers you do not fully trust can call `TraceExport`, or if a configured provider base URL can redirect: see Security below.
+- The server refuses `SEKAI_INSECURE=1` with a non-loopback `SEKAI_BIND`. For local development, unset `SEKAI_BIND` or set it to `127.0.0.1` or `[::1]`. For network access, unset `SEKAI_INSECURE`, create a credential with `sekaictl admin access credential create <principal>`, restart, and send it as `authorization: Bearer <token>` (#3626).
+- The container product in `deploy/tenkai.toml` no longer runs in insecure mode and publishes its ports on `127.0.0.1` only. gRPC stays off until a credential exists; the profile lists the two one-time commands. Existing clients must then send the token (#3626).
+- The Kubernetes product reads caller-trust settings from the optional Secret `sekai-chisei-caller-trust`. A StatefulSet that carries these variables as hand-patched literal values can refuse the apply; follow the steps in `docs/kubernetes-minikube.md` (#3603).
+
+### Security
+
+- `TraceExport` samples can no longer decode into far more memory than their size suggests. In 1.4.0 through 4.0.0, an authenticated caller who administers a namespace, or ran an export in it, could exhaust the server's memory with a small CSV or Parquet sample.
+- Model discovery no longer follows redirects. In 0.2.0 through 4.0.0, an Anthropic base URL that answered discovery with a redirect to another host received the operator's Anthropic API key there. A configured provider base URL must now be the final one. If yours may have redirected, rotate the key.
+
+### Breaking
+
+- refuse insecure mode on a non-loopback gRPC bind (#3626). Migration: see the upgrade notes.
+
+### Added
+
+- read caller-trust settings from an optional Secret (#3603)
+- capture row changes from a MySQL binary log (#3609)
+
+### Changed
+
+- a Parquet sample that cannot be decoded returns `invalid_argument` instead of `internal`
+- library code returns errors where it could panic; gRPC callers may see an error status where the request used to abort (#3625)
+
+### Fixed
+
+- PostgreSQL capture no longer gets stuck when one row changes twice between two syncs; a stuck Source recovers after the upgrade (#3609)
+
 ## 4.0.0
 
 Upgrade notes:
