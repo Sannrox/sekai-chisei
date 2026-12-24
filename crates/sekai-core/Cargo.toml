@@ -8,6 +8,8 @@ repository = "https://github.com/Sannrox/sekai-chisei"
 
 [features]
 default = []
+# Exposes the trace sample parser to the fuzz targets and their replay test.
+test-support = []
 
 [dependencies]
 base64 = "0.23"
@@ -53,6 +55,8 @@ tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+# Itself, so `tests/fuzz_corpus.rs` reaches the sample parser.
+sekai-core = { path = ".", features = ["test-support"] }
 tempfile = "3"
 metrics-util = { version = "0.20", default-features = false, features = ["debugging"] }
 rusqlite = { version = "0.41", default-features = false, features = ["trace"] }

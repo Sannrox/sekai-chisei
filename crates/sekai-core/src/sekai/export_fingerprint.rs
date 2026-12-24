@@ -220,9 +220,9 @@ pub fn trace_export(
             outcome: outcome.into(),
         })
     };
-    if sample.is_empty() || sample.len() > MAX_SAMPLE_BYTES {
+    if let Err(error) = check_sample_size(sample) {
         audit("invalid", &[])?;
-        return Err(format!("sample must be 1 to {MAX_SAMPLE_BYTES} bytes"));
+        return Err(error);
     }
     let records = db.list_export_fingerprints(namespace)?;
     let mut considered = Vec::new();
@@ -518,9 +518,25 @@ fn last_digit_odd(value: &str) -> Option<bool> {
         .map(|digit| digit % 2 == 1)
 }
 
+/// Runs the parser [`trace_export`] runs on a caller's sample, after the same
+/// size check, and returns the row count. For the fuzz targets in `fuzz/`.
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub fn parse_trace_sample(format: ExportFormat, sample: &[u8]) -> Result<usize, String> {
+    check_sample_size(sample)?;
+    parse_sample(format, sample).map(|rows| rows.len())
+}
+
 struct SampleRow {
     id: String,
     values: HashMap<String, String>,
+}
+
+fn check_sample_size(sample: &[u8]) -> Result<(), String> {
+    if sample.is_empty() || sample.len() > MAX_SAMPLE_BYTES {
+        return Err(format!("sample must be 1 to {MAX_SAMPLE_BYTES} bytes"));
+    }
+    Ok(())
 }
 
 fn parse_sample(format: ExportFormat, sample: &[u8]) -> Result<Vec<SampleRow>, String> {
