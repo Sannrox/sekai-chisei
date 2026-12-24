@@ -12,7 +12,7 @@ repository = "https://github.com/Sannrox/sekai-chisei"
 
 [dependencies]
 chrono = { version = "0.4", features = ["serde"] }
-metrics = "0.24"
+metrics = "0.25"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 sekai-chisei = { path = "../.." }
 sekai-source-sdk = { version = "2.0.0", path = "../sekai-source-sdk" }

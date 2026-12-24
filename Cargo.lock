@@ -351,7 +351,7 @@ dependencies = [
  "futures-util",
  "hmac 0.12.1",
  "http",
- "metrics",
+ "metrics 0.25.1",
  "metrics-util",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -1853,6 +1853,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "metrics"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb1b882a87a42420c952fbb7173ff4fa5d380b51eb26c95bf77435811201db7a"
+dependencies = [
+ "portable-atomic",
+ "rapidhash",
+]
+
+[[package]]
 name = "metrics-exporter-prometheus"
 version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1861,7 +1871,7 @@ dependencies = [
  "base64 0.22.1",
  "evmap",
  "indexmap",
- "metrics",
+ "metrics 0.24.6",
  "metrics-util",
  "quanta",
  "thiserror",
@@ -1877,7 +1887,7 @@ dependencies = [
  "crossbeam-utils",
  "hashbrown 0.16.1",
  "indexmap",
- "metrics",
+ "metrics 0.24.6",
  "ordered-float",
  "quanta",
  "rand 0.9.4",
@@ -3345,7 +3355,7 @@ dependencies = [
  "http-body-util",
  "httpdate",
  "hyper-util",
- "metrics",
+ "metrics 0.25.1",
  "mikura",
  "mikura-host",
  "mikura-ingest",
@@ -3476,7 +3486,7 @@ dependencies = [
  "ed25519-dalek",
  "fs2",
  "hmac 0.12.1",
- "metrics",
+ "metrics 0.25.1",
  "metrics-util",
  "mikura",
  "mikura-host",
@@ -3519,7 +3529,7 @@ name = "sekai-harness"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "metrics",
+ "metrics 0.25.1",
  "reqwest 0.12.28",
  "sekai-chisei",
  "sekai-source-sdk",
@@ -3548,7 +3558,7 @@ name = "sekai-obs"
 version = "2.0.0"
 dependencies = [
  "http",
- "metrics",
+ "metrics 0.25.1",
  "metrics-exporter-prometheus",
  "opentelemetry",
  "opentelemetry-otlp",
