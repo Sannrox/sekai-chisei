@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use crate::thrift::{CompactReader, DecodeError, T_BIN, T_I32, T_I64, T_LIST, T_STRUCT};
-use crate::{MAGIC, Table};
+use crate::{DecodeBudget, MAGIC, Table};
 
 struct FileMeta {
     leaves: Vec<Leaf>,
@@ -49,9 +49,14 @@ pub fn decode(bytes: &[u8]) -> Result<Table, DecodeError> {
     // The cap bounds rows across the whole file, not each group, so many
     // small-footprint row groups cannot multiply it.
     let mut rows_left = count_cap(bytes.len());
+    let mut budget = DecodeBudget::for_input(bytes.len());
+    // The writer lays pages out in order. Requiring that here means no byte
+    // is decoded twice, however many column chunks the footer lists.
+    let mut pages_end = MAGIC.len();
     for group in &meta.groups {
         let num_rows = bound_count(group.num_rows, rows_left)?;
         rows_left -= num_rows;
+        budget.rows(num_rows)?;
         if group.columns.len() != meta.leaves.len() {
             return Err(DecodeError("column count"));
         }
@@ -59,12 +64,20 @@ pub fn decode(bytes: &[u8]) -> Result<Table, DecodeError> {
         for (index, chunk) in group.columns.iter().enumerate() {
             let offset =
                 usize::try_from(chunk.data_page_offset).map_err(|_| DecodeError("page offset"))?;
-            let page = bytes.get(offset..).ok_or(DecodeError("page offset"))?;
+            if offset < pages_end {
+                return Err(DecodeError("page offset"));
+            }
+            let page = bytes
+                .get(offset..meta_start)
+                .ok_or(DecodeError("page offset"))?;
             let num_values = bound_count(chunk.num_values, count_cap(bytes.len()))?;
             if num_values != num_rows {
                 return Err(DecodeError("page row count"));
             }
-            columns.push(read_column(page, num_values, meta.leaves[index].required)?);
+            let (cells, page_len) =
+                read_column(page, num_values, &meta.leaves[index], &mut budget)?;
+            pages_end = offset + page_len;
+            columns.push(cells);
         }
         for row_index in 0..num_rows {
             let mut id = String::new();
@@ -218,11 +231,13 @@ fn parse_column_chunk(reader: &mut CompactReader<'_>) -> Result<ColumnChunk, Dec
     })
 }
 
+/// The cells of the page at the start of `bytes`, and the page's length.
 fn read_column(
     bytes: &[u8],
     num_values: usize,
-    required: bool,
-) -> Result<Vec<Option<String>>, DecodeError> {
+    leaf: &Leaf,
+    budget: &mut DecodeBudget,
+) -> Result<(Vec<Option<String>>, usize), DecodeError> {
     let mut reader = CompactReader::new(bytes);
     reader.begin_struct();
     let mut body_len = 0i32;
@@ -245,7 +260,7 @@ fn read_column(
         }
     }
     reader.end_struct()?;
-    if bound_count(i64::from(values), count_cap(bytes.len()))? != num_values {
+    if usize::try_from(values) != Ok(num_values) {
         return Err(DecodeError("page row count"));
     }
     let header_len = reader.position();
@@ -253,15 +268,18 @@ fn read_column(
     let body = bytes
         .get(header_len..header_len + body_len)
         .ok_or(DecodeError("page body"))?;
-    decode_page_body(body, num_values, required)
+    let cells = decode_page_body(body, num_values, leaf, budget)?;
+    Ok((cells, header_len + body_len))
 }
 
 fn decode_page_body(
     body: &[u8],
     num_values: usize,
-    required: bool,
+    leaf: &Leaf,
+    budget: &mut DecodeBudget,
 ) -> Result<Vec<Option<String>>, DecodeError> {
-    let (present, mut rest) = if required {
+    budget.slots(num_values)?;
+    let (present, mut rest) = if leaf.required {
         (vec![true; num_values], body)
     } else {
         let (levels, rest) = read_definition_levels(body, num_values)?;
@@ -278,11 +296,9 @@ fn decode_page_body(
         rest = rest.get(4..).ok_or(DecodeError("value length"))?;
         let data = rest.get(..len).ok_or(DecodeError("value bytes"))?;
         rest = rest.get(len..).ok_or(DecodeError("value bytes"))?;
-        cells.push(Some(
-            std::str::from_utf8(data)
-                .map_err(|_| DecodeError("value is not utf-8"))?
-                .to_string(),
-        ));
+        let value = std::str::from_utf8(data).map_err(|_| DecodeError("value is not utf-8"))?;
+        budget.cell(&leaf.name, value)?;
+        cells.push(Some(value.to_string()));
     }
     Ok(cells)
 }
@@ -390,5 +406,109 @@ mod tests {
             decode(&file).err().map(|error| error.0),
             Some("count exceeds input")
         );
+    }
+
+    /// One row group of required columns, each page holding `rows` one-byte
+    /// values. The footer names a column once, which our writer never does.
+    fn required_columns(names: &[&str], rows: usize, share_page: bool) -> Vec<u8> {
+        let mut file = MAGIC.to_vec();
+        let mut offsets = Vec::new();
+        for _ in names {
+            if share_page && !offsets.is_empty() {
+                offsets.push(offsets[0]);
+                continue;
+            }
+            offsets.push(file.len() as i64);
+            let mut header = CompactWriter::new();
+            header.begin_struct();
+            header.write_i32_field(3, (rows * 5) as i32);
+            header.write_struct_field(5, |page| page.write_i32_field(1, rows as i32));
+            header.end_struct();
+            file.extend(header.buf);
+            file.extend([1, 0, 0, 0, b'1'].repeat(rows));
+        }
+        let mut meta = CompactWriter::new();
+        meta.begin_struct();
+        meta.begin_list_field(2, T_STRUCT, names.len() + 1);
+        meta.begin_struct();
+        meta.end_struct();
+        for name in names {
+            meta.begin_struct();
+            meta.write_i32_field(3, 0);
+            meta.write_str_field(4, name);
+            meta.end_struct();
+        }
+        meta.begin_list_field(4, T_STRUCT, 1);
+        meta.begin_struct();
+        meta.begin_list_field(1, T_STRUCT, names.len());
+        for offset in offsets {
+            meta.begin_struct();
+            meta.write_struct_field(3, |chunk| {
+                chunk.write_i64_field(5, rows as i64);
+                chunk.write_i64_field(9, offset);
+            });
+            meta.end_struct();
+        }
+        meta.write_i64_field(3, rows as i64);
+        meta.end_struct();
+        meta.end_struct();
+        file.extend(&meta.buf);
+        file.extend((meta.buf.len() as u32).to_le_bytes());
+        file.extend(MAGIC);
+        file
+    }
+
+    #[test]
+    fn column_chunks_cannot_share_a_page() {
+        let own = decode(&required_columns(&["a", "b"], 8, false)).unwrap();
+        assert_eq!(own.rows.len(), 8);
+        let shared = decode(&required_columns(&["a", "b"], 8, true));
+        assert_eq!(shared.err().map(|error| error.0), Some("page offset"));
+    }
+
+    /// Every cell copies its column name, so a long name times many short
+    /// values must not outgrow the file.
+    #[test]
+    fn repeated_column_names_are_bounded_by_the_file_size() {
+        let name = "n".repeat(20_000);
+        let few = decode(&required_columns(&[&name], 100, false)).unwrap();
+        assert_eq!(few.rows.len(), 100);
+        let many = decode(&required_columns(&[&name], 5_000, false));
+        assert_eq!(
+            many.err().map(|error| error.0),
+            Some("decoded table is too large for its input")
+        );
+    }
+
+    /// The densest tables the writer produces, past the flat part of the
+    /// budget: many cells or long names for few bytes.
+    #[test]
+    fn dense_writer_output_stays_within_the_budget() {
+        for (columns, name_len, count) in [
+            (1, 1, 1_000_000),
+            (2, 1, 50_000),
+            (300, 3, 2_000),
+            (3, 5_000, 2_000),
+        ] {
+            let columns: Vec<String> = (0..columns)
+                .map(|index| format!("{index:0>name_len$}"))
+                .collect();
+            for value in [None, Some("")] {
+                let values = value
+                    .iter()
+                    .flat_map(|value| columns.iter().map(|name| (name.clone(), value.to_string())))
+                    .collect();
+                let rows = vec![
+                    crate::ExportRow {
+                        id: String::new(),
+                        values,
+                    };
+                    count
+                ];
+                let file = crate::encode(&columns, false, &rows).unwrap();
+                let table = decode(&file).expect("the writer's own output");
+                assert!(table.rows == rows);
+            }
+        }
     }
 }

@@ -16,7 +16,7 @@ const DEFAULT_CONNECT_TIMEOUT_SECS: u64 = 10;
 const DEFAULT_READ_TIMEOUT_SECS: u64 = 60;
 const DEFAULT_POOL_IDLE_TIMEOUT_SECS: u64 = 90;
 const DEFAULT_REQUEST_TIMEOUT_SECS: u64 = 120;
-pub(super) const MAX_PROVIDER_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
+pub(crate) const MAX_PROVIDER_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
 
 /// Accumulates raw stream bytes and yields complete SSE events as text.
 /// Bytes are decoded only once an event is complete, so a multi-byte UTF-8
@@ -112,7 +112,7 @@ fn ensure_declared_size_within(
     }
 }
 
-pub(super) async fn read_bounded_response(
+pub(crate) async fn read_bounded_response(
     response: reqwest::Response,
     context: &str,
 ) -> Result<Vec<u8>, String> {
@@ -212,6 +212,10 @@ impl HttpTimeouts {
         self.client()
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the one place that sets the provider client policy"
+    )]
     fn client_builder(self) -> reqwest::ClientBuilder {
         reqwest::Client::builder()
             .connect_timeout(self.connect_timeout)

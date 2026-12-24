@@ -6,10 +6,12 @@
 
 use std::collections::HashMap;
 
+mod budget;
 mod read;
 mod thrift;
 mod write;
 
+pub use budget::DecodeBudget;
 pub use read::decode;
 pub use thrift::DecodeError;
 pub use write::{EncodeError, Encoder, Flush};

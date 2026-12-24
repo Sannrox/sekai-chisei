@@ -540,7 +540,7 @@ fn parse_sample(format: ExportFormat, sample: &[u8]) -> Result<Vec<SampleRow>, S
 }
 
 fn parse_parquet(sample: &[u8]) -> Result<Vec<SampleRow>, String> {
-    let table = sekai_parquet_export::decode(sample).map_err(|error| error.to_string())?;
+    let table = sekai_parquet_export::decode(sample).map_err(unreadable)?;
     Ok(table
         .rows
         .into_iter()
@@ -554,7 +554,12 @@ fn parse_parquet(sample: &[u8]) -> Result<Vec<SampleRow>, String> {
         .collect())
 }
 
+fn unreadable(error: sekai_parquet_export::DecodeError) -> String {
+    format!("sample cannot be read: {error}")
+}
+
 fn parse_csv(text: &str) -> Result<Vec<SampleRow>, String> {
+    let mut budget = sekai_parquet_export::DecodeBudget::for_input(text.len());
     let mut records = csv_records(text)
         .into_iter()
         .filter(|fields| fields.iter().any(|field| !field.is_empty()));
@@ -564,8 +569,13 @@ fn parse_csv(text: &str) -> Result<Vec<SampleRow>, String> {
     for fields in records {
         let mut values = HashMap::new();
         let mut id = String::new();
-        for (index, name) in header.iter().enumerate() {
-            let field = fields.get(index).cloned().unwrap_or_default();
+        budget.rows(1).map_err(unreadable)?;
+        // An empty or missing field is a null, left out as in Parquet.
+        for (index, (name, field)) in header.iter().zip(fields).enumerate() {
+            if field.is_empty() {
+                continue;
+            }
+            budget.cell(name, &field).map_err(unreadable)?;
             // The encoder prefixes formula-leading cells with one apostrophe.
             let field = field.strip_prefix('\'').map(str::to_owned).unwrap_or(field);
             if Some(index) == id_at {
@@ -950,11 +960,11 @@ mod tests {
             missing_file.extend(part);
         }
         let missing_rows = parse_sample(ExportFormat::Csv, &missing_file).unwrap();
-        assert!(missing_rows.iter().any(|row| {
-            row.values
-                .get("title")
-                .is_some_and(|title| title.is_empty())
-        }));
+        assert!(
+            missing_rows
+                .iter()
+                .all(|row| !row.values.contains_key("title"))
+        );
         let found = score_sample(&record, &missing_rows, 1)
             .expect("a missing csv cell and an absent map key hash the same");
         assert_eq!(found.matches, found.cells);
@@ -1312,5 +1322,31 @@ mod tests {
         assert_eq!(found.receipt_id, "export-alice");
         assert!(found.score >= TRACE_SCORE_FLOOR);
         assert!(found.cells >= MIN_TRACE_CELLS);
+    }
+
+    /// A row must not cost more than its own bytes suggest: neither a wide
+    /// header over short rows nor a long column name may multiply (CSV).
+    #[test]
+    fn csv_samples_are_bounded_by_their_size() {
+        let wide = format!("{}\n{}", "c,".repeat(5_000), "1\n".repeat(5_000));
+        let rows = parse_sample(ExportFormat::Csv, wide.as_bytes()).unwrap();
+        assert_eq!(rows.len(), 5_000);
+        assert!(rows.iter().all(|row| row.values.len() == 1));
+
+        // Blank answers under long headings are an ordinary export.
+        let names = vec!["q".repeat(200); 200].join(",");
+        let blank = format!(
+            "{names}\n{}",
+            format!("1{}\n", ",".repeat(199)).repeat(4_500)
+        );
+        let rows = parse_sample(ExportFormat::Csv, blank.as_bytes()).unwrap();
+        assert_eq!(rows.len(), 4_500);
+
+        let long = format!("{}\n{}", "n".repeat(20_000), "1\n".repeat(5_000));
+        let error = parse_sample(ExportFormat::Csv, long.as_bytes()).err();
+        assert_eq!(
+            error.as_deref(),
+            Some("sample cannot be read: decoded table is too large for its input")
+        );
     }
 }
