@@ -14,6 +14,8 @@ pub fn run(plane: ProcessPlane) -> Result<(), Box<dyn std::error::Error>> {
     crate::combined_stores::refuse_legacy_store_env().map_err(std::io::Error::other)?;
     crate::config::require_valid_site_env().map_err(std::io::Error::other)?;
     let config = Config::from_env();
+    // Before any store opens or migrates.
+    crate::grpc::refuse_insecure_network_bind(&config).map_err(std::io::Error::other)?;
     plane
         .require_sekai_endpoint(config.sekai_endpoint.as_deref())
         .map_err(std::io::Error::other)?;

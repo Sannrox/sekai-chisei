@@ -35,8 +35,8 @@ unredacted sensitive user data in a report.
 ## Deployment notes
 
 `SEKAI_INSECURE=1` is for local development only. It disables authentication
-and defaults the server bind to `127.0.0.1`, but an explicit `SEKAI_BIND`
-overrides that default. Never expose insecure mode on a non-loopback address.
+and defaults the server bind to `127.0.0.1`. The server refuses to boot when
+`SEKAI_BIND` names a non-loopback address in this mode.
 
 For network-accessible deployments, issue principal-scoped credentials with
 `cargo run -p sekaictl -- admin access credential create <principal>` and send gRPC metadata using

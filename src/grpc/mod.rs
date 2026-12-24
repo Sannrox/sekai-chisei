@@ -1365,6 +1365,24 @@ fn client_ca_path() -> Option<String> {
         .filter(|value| !value.trim().is_empty())
 }
 
+/// Refuses `SEKAI_INSECURE=1` on a network address: that listener would serve
+/// everyone who can reach it as `local`. The gRPC bind writes IPv6 in brackets.
+pub(crate) fn refuse_insecure_network_bind(config: &Config) -> Result<(), String> {
+    let Some(bind) = config.sekai_bind.as_deref().filter(|_| config.insecure) else {
+        return Ok(());
+    };
+    let host = bind
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+        .unwrap_or(bind);
+    if crate::http_projection::is_loopback(host) {
+        return Ok(());
+    }
+    Err(format!(
+        "SEKAI_BIND={bind} is not allowed with SEKAI_INSECURE=1: it would serve unauthenticated callers from the network. Set SEKAI_BIND to 127.0.0.1 or [::1], or unset SEKAI_INSECURE and create a principal credential"
+    ))
+}
+
 pub fn tls_policy(bind_addr: &str, config: &Config) -> Result<Option<(String, String)>, String> {
     tls_listen_policy(bind_addr, config, client_ca_path())
 }
