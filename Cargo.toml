@@ -1,6 +1,6 @@
 [package]
 name = "sekai-chisei"
-version = "4.0.0"
+version = "4.1.0"
 edition = "2024"
 license = "Apache-2.0"
 readme = "README.md"
@@ -158,7 +158,7 @@ chisei-gateway = { version = "2.0.0", path = "crates/chisei-gateway", features =
 # The object-log host the clerk adapter talks to (ADR 0088), same pinned tag.
 mikura-host = { git = "https://github.com/Sannrox/mikura", tag = "v0.7.0" }
 sekai-parquet-export = { version = "1.0.0", path = "crates/sekai-parquet-export" }
-sekaictl = { version = "4.0.0", path = "crates/sekaictl" }
+sekaictl = { version = "4.1.0", path = "crates/sekaictl" }
 tempfile = "3"
 # The admin session of the MySQL capture tests.
 mysql = { version = "28", default-features = false, features = ["minimal-rust", "native-tls"] }
