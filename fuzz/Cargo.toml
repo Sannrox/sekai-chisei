@@ -1,0 +1,38 @@
+[package]
+name = "sekai-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Its own workspace, so libFuzzer and the nightly toolchain stay out of the
+# stable one. Run it with `python3 scripts/ci/fuzz.py`.
+[workspace]
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+sekai-core = { path = "../crates/sekai-core", features = ["test-support"] }
+
+[[bin]]
+name = "csv"
+path = "fuzz_targets/csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "json_lines"
+path = "fuzz_targets/json_lines.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parquet"
+path = "fuzz_targets/parquet.rs"
+test = false
+doc = false
+bench = false

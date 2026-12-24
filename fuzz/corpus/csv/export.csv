@@ -1,0 +1,4 @@
+id,name,weight
+obj-1,"a ""quoted"", name",1.25
+obj-2,"two
+lines",'-3.5

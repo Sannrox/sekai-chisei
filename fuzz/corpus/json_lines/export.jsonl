@@ -1,0 +1,2 @@
+{"id":"obj-1","name":"a \"quoted\" name","weight":"1.25"}
+{"id":"obj-2","count":3,"live":true,"gone":null,"nested":{"a":[1]}}
