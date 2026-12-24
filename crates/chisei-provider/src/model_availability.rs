@@ -1,4 +1,5 @@
 use crate::llm::ollama::InstalledModel;
+use crate::llm::{HttpTimeouts, read_bounded_response};
 use crate::provider_profile::{
     PricingProfile, ProviderCapabilities, ProviderRegistry, provider_registry_snapshot,
 };
@@ -188,16 +189,8 @@ pub async fn refresh_model_availability(
         }
     }
 
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(DISCOVERY_TIMEOUT_SECS))
-        .build();
-    let Ok(client) = client else {
-        return sekai_types::locks::read(&CACHE)
-            .entries
-            .get(&cache_key)
-            .map(|entry| entry.snapshot.clone())
-            .unwrap_or_default();
-    };
+    let client = HttpTimeouts::from_env().client();
+    // Bounds each provider's whole discovery, across all catalog pages.
     let discovery_deadline = Duration::from_secs(DISCOVERY_TIMEOUT_SECS);
     let (openai, anthropic, ollama) = tokio::join!(
         tokio::time::timeout(discovery_deadline, discover_openai_models(&client, config)),
@@ -493,7 +486,9 @@ async fn discover_catalog(
         if !status.is_success() {
             return Err(format!("model catalog returned {status}"));
         }
-        let response: CatalogResponse = response.json().await.map_err(|error| error.to_string())?;
+        let body = read_bounded_response(response, "model catalog").await?;
+        let response: CatalogResponse =
+            serde_json::from_slice(&body).map_err(|error| error.to_string())?;
         models.extend(response.data.into_iter().map(|model| model.id));
         if !response.has_more {
             return Ok(models);
@@ -533,16 +528,17 @@ mod tests {
         ModelAvailabilitySnapshot, ModelDiscoveryConfig, available_model, discover_catalog,
         refresh_model_availability,
     };
+    use crate::llm::{HttpTimeouts, MAX_PROVIDER_RESPONSE_BYTES};
     use crate::provider_profile::{ProviderRegistry, RegistryLifecycleOverride};
     use axum::Router;
     use axum::body::Body;
     use axum::extract::State;
-    use axum::http::{StatusCode, Uri};
-    use axum::response::Response;
+    use axum::http::{HeaderMap, StatusCode, Uri};
+    use axum::response::{Redirect, Response};
     use axum::routing::get;
     use std::collections::BTreeMap;
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
 
     async fn catalog(State(calls): State<Arc<AtomicUsize>>, uri: Uri) -> Response<Body> {
         calls.fetch_add(1, Ordering::SeqCst);
@@ -662,18 +658,87 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn discovery_stays_on_the_configured_origin() {
+        let received = Arc::new(Mutex::new(Vec::new()));
+        let other = Router::new()
+            .fallback(
+                |State(received): State<Arc<Mutex<Vec<_>>>>, headers: HeaderMap| async move {
+                    received
+                        .lock()
+                        .unwrap()
+                        .push(headers.get("x-api-key").cloned());
+                    r#"{"data":[],"models":[]}"#
+                },
+            )
+            .with_state(received.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let other_address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, other).await.unwrap() });
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let configured = Router::new()
+            .fallback(move |State(calls): State<Arc<AtomicUsize>>| async move {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Redirect::temporary(&format!("http://{other_address}/"))
+            })
+            .with_state(calls.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, configured).await.unwrap() });
+
+        let snapshot = refresh_model_availability(
+            &ModelDiscoveryConfig {
+                openai_base_url: format!("{base}/v1"),
+                openai_api_key: Some("openai-secret".into()),
+                anthropic_base_url: format!("{base}/v1"),
+                anthropic_api_key: Some("anthropic-secret".into()),
+                ollama_url: base,
+                native_configured: false,
+            },
+            true,
+        )
+        .await;
+
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
+        assert_eq!(*received.lock().unwrap(), []);
+        assert!(snapshot.authoritative_providers.is_empty());
+    }
+
+    #[tokio::test]
     async fn catalog_discovery_follows_pagination() {
         let app = Router::new().route("/models", get(paginated_catalog));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let models = discover_catalog(
-            reqwest::Client::new().get(format!("http://{address}/models")),
+            HttpTimeouts::default()
+                .client()
+                .get(format!("http://{address}/models")),
             "after_id",
         )
         .await
         .unwrap();
         assert_eq!(models, ["first", "second"]);
+    }
+
+    #[tokio::test]
+    async fn catalog_discovery_rejects_an_oversized_page() {
+        let app = Router::new().route(
+            "/models",
+            get(|| async { " ".repeat(MAX_PROVIDER_RESPONSE_BYTES + 1) }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let error = discover_catalog(
+            HttpTimeouts::default()
+                .client()
+                .get(format!("http://{address}/models")),
+            "after_id",
+        )
+        .await
+        .unwrap_err();
+        assert!(error.contains("byte response limit"), "{error}");
     }
 
     #[tokio::test]

@@ -1,0 +1,4 @@
+disallowed-methods = [
+    { path = "reqwest::Client::builder", reason = "use HttpTimeouts::client, which owns the provider timeout and redirect policy" },
+    { path = "reqwest::Client::new", reason = "use HttpTimeouts::client, which owns the provider timeout and redirect policy" },
+]

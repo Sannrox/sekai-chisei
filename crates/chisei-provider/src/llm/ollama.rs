@@ -1,4 +1,3 @@
-use reqwest::Client;
 use serde::Deserialize;
 use std::time::Duration;
 
@@ -42,13 +41,10 @@ const ERROR_BODY_BYTES: usize = 512;
 /// redirect, and it reads at most [`MAX_TAGS_RESPONSE_BYTES`].
 pub async fn list_models(base_url: &str) -> Result<Vec<InstalledModel>, String> {
     let url = format!("{}/api/tags", base_url.trim_end_matches('/'));
-    let client = Client::builder()
-        .timeout(Duration::from_secs(2))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| format!("failed to build ollama client: {e}"))?;
-    let resp = client
+    let resp = super::HttpTimeouts::from_env()
+        .client()
         .get(&url)
+        .timeout(Duration::from_secs(2))
         .send()
         .await
         .map_err(|e| format!("failed to query ollama tags: {e}"))?;
