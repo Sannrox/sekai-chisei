@@ -58,7 +58,7 @@ uuid = { version = "1", features = ["v4"] }
 # Itself, so `tests/fuzz_corpus.rs` reaches the sample parser.
 sekai-core = { path = ".", features = ["test-support"] }
 tempfile = "3"
-metrics-util = { version = "0.20", default-features = false, features = ["debugging"] }
+metrics-util = { version = "0.21", default-features = false, features = ["debugging"] }
 rusqlite = { version = "0.41", default-features = false, features = ["trace"] }
 mikura-host = { git = "https://github.com/Sannrox/mikura", tag = "v0.7.0" }
 tracing-subscriber = { version = "0.3", default-features = false, features = [
