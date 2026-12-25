@@ -61,7 +61,7 @@ jobs:
         run: |
           python -m pip install --require-hashes -r scripts/tests/requirements.txt
           python -m unittest discover -s scripts/tests -t scripts -v
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         if: needs.verify-tag.outputs.tag != ''
         with:
           tool: cargo-semver-checks@0.51.0
