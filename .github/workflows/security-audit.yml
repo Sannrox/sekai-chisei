@@ -10,6 +10,7 @@ on:
     paths:
       - "**/Cargo.toml"
       - "**/Cargo.lock"
+      - ".cargo/audit.toml"
       - ".github/workflows/security-audit.yml"
   schedule:
     - cron: "27 4 * * 1"
