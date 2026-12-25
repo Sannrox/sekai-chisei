@@ -1,0 +1,10 @@
+# Read by `cargo audit`, locally and in the Security Audit workflow. An entry
+# names why the advisory cannot reach our builds and what removes the entry.
+[advisories]
+ignore = [
+    # curve25519-dalek 4.1.3 has the bug only in its AVX-512 backend, which it
+    # compiles on a nightly toolchain; rust-toolchain.toml pins a stable one.
+    # Remove once crypto_box has a stable release on curve25519-dalek >= 5.1.0
+    # and ed25519-dalek is upgraded to 3.
+    "RUSTSEC-2026-0620",
+]
