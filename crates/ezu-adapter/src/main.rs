@@ -1,7 +1,6 @@
 use ezu_adapter::host::{Settings, run};
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     tracing_subscriber::fmt().with_ansi(false).init();
     let _ = rustls::crypto::ring::default_provider().install_default();
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -21,8 +20,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         }
     }
     let settings = Settings::from_env().map_err(std::io::Error::other)?;
-    run(settings).await.map_err(std::io::Error::other)?;
-    Ok(())
+    let runtime = tokio::runtime::Runtime::new()?;
+    let result = runtime.block_on(async {
+        let stop = sekai_shutdown::shutdown_signal()?;
+        tokio::select! {
+            result = run(settings) => result.map_err(std::io::Error::other),
+            () = stop => {
+                tracing::info!("shutting down");
+                Ok(())
+            }
+        }
+    });
+    // Only name lookups block here; one that hangs must not hold the exit.
+    runtime.shutdown_background();
+    Ok(result?)
 }
 
 const USAGE: &str = "ezu-adapter — geo feeds and fence Actions for an Ezu engine\n\n\

@@ -1,6 +1,8 @@
 services:
   server:
     image: sekai-chisei:${GIT_VERSION}
+    # A stop drains running requests; the default of 10 seconds is too short.
+    stop_grace_period: 30s
     volumes:
       - sekai-data:/data
     environment:

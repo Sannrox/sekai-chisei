@@ -903,6 +903,7 @@ dependencies = [
  "reqwest 0.12.28",
  "rustls",
  "sekai-proto",
+ "sekai-shutdown",
  "serde",
  "serde_json",
  "tempfile",
@@ -3378,6 +3379,7 @@ dependencies = [
  "sekai-ontology",
  "sekai-parquet-export",
  "sekai-proto",
+ "sekai-shutdown",
  "sekai-source-sdk",
  "sekai-types",
  "sekaictl",
@@ -3441,6 +3443,7 @@ dependencies = [
  "rustls-native-certs",
  "ruzstd",
  "sekai-client",
+ "sekai-shutdown",
  "sekai-source-sdk",
  "sekai-types",
  "serde",
@@ -3590,6 +3593,13 @@ dependencies = [
  "tonic",
  "tonic-prost",
  "tonic-prost-build",
+]
+
+[[package]]
+name = "sekai-shutdown"
+version = "0.1.0"
+dependencies = [
+ "tokio",
 ]
 
 [[package]]

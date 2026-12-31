@@ -32,6 +32,7 @@ members = [
     "crates/sekai-ontology",
     "crates/sekai-parquet-export",
     "crates/sekai-proto",
+    "crates/sekai-shutdown",
     "crates/chisei-provider",
     "crates/sekai-source-sdk",
     "crates/sekaictl",
@@ -69,7 +70,6 @@ tokio = { version = "1", default-features = false, features = [
     "net",
     "rt",
     "rt-multi-thread",
-    "signal",
     "sync",
     "time",
 ] }
@@ -137,6 +137,7 @@ sekai-domain = { version = "1.1.0", path = "crates/sekai-domain" }
 sekai-types = { version = "3.0.0", path = "crates/sekai-types" }
 sekai-source-sdk = { version = "2.0.0", path = "crates/sekai-source-sdk" }
 sekai-obs = { version = "2.0.0", path = "crates/sekai-obs" }
+sekai-shutdown = { version = "0.1.0", path = "crates/sekai-shutdown" }
 chisei-provider = { version = "1.0.0", path = "crates/chisei-provider" }
 sekai-admin-client = { version = "1.0.0", path = "crates/sekai-admin-client" }
 sekai-proto = { version = "4.0.0", path = "crates/sekai-proto" }

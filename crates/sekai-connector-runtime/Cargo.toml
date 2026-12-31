@@ -24,13 +24,14 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rustls-native-certs = "0.8"
 ruzstd = "0.9"
 sekai-client = { version = "2.0.0", path = "../sekai-client" }
+sekai-shutdown = { version = "0.1.0", path = "../sekai-shutdown" }
 sekai-source-sdk = { version = "2.0.0", path = "../sekai-source-sdk" }
 sekai-types = { version = "3.0.0", path = "../sekai-types" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 snap = "1"
-tokio = { version = "1", default-features = false, features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "1", default-features = false, features = ["macros", "rt-multi-thread", "sync", "time"] }
 tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["ring"] }
 
 [target.'cfg(unix)'.dependencies]

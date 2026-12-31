@@ -62,6 +62,10 @@ snapshot also takes a new snapshot on restart.
 
 An idle read writes nothing to the plane.
 
+SIGTERM and SIGINT stop the process with exit code 0 at any point of a step;
+the next instance recovers from the cursor as above. The lease is not released,
+so another replica takes over once it expires.
+
 ## Fence events: Ezu to Actions
 
 `FenceRunner` turns Ezu geofence events into governed Actions.

@@ -206,6 +206,9 @@ struct Hops {
 /// Serves `/healthz` and `/readyz`, then runs feeds and bindings when an
 /// Ezu engine is present. Without one, probes stay idle-ready. The
 /// dependency document is re-read so a later Ezu engine starts work.
+///
+/// The caller stops it by dropping the future. That is safe at any point: a
+/// step cut short is replayed from the runner's durable cursor.
 pub async fn run(settings: Settings) -> Result<(), String> {
     let (hops_tx, hops_rx) = watch::channel(Hops::default());
     let (engine_tx, engine_rx) = watch::channel(false);
@@ -220,10 +223,8 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                 tracing::info!("Ezu engine absent; adapter idle");
                 announced_idle = true;
             }
-            tokio::select! {
-                _ = tokio::signal::ctrl_c() => return Ok(()),
-                _ = tokio::time::sleep(ENGINE_POLL) => continue,
-            }
+            tokio::time::sleep(ENGINE_POLL).await;
+            continue;
         }
         announced_idle = false;
         if settings.ezu_url.trim().is_empty() || settings.ezu_token.trim().is_empty() {
@@ -238,13 +239,9 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                 Ok(client) => break client,
                 Err(error) => {
                     tracing::warn!(%error, "plane is unreachable");
-                    tokio::select! {
-                        _ = tokio::signal::ctrl_c() => return Ok(()),
-                        _ = tokio::time::sleep(ENGINE_POLL) => {
-                            if !ezu_engine_present(&settings.dependencies_path) {
-                                continue 'outer;
-                            }
-                        }
+                    tokio::time::sleep(ENGINE_POLL).await;
+                    if !ezu_engine_present(&settings.dependencies_path) {
+                        continue 'outer;
                     }
                 }
             }
@@ -273,10 +270,6 @@ pub async fn run(settings: Settings) -> Result<(), String> {
         let work = run_loops(sekai, ezu, settings.clone());
         tokio::select! {
             () = work => {
-                ping.abort();
-                return Ok(());
-            }
-            _ = tokio::signal::ctrl_c() => {
                 ping.abort();
                 return Ok(());
             }

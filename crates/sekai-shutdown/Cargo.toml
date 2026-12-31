@@ -1,0 +1,14 @@
+[package]
+name = "sekai-shutdown"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "The stop signal the long-running processes share."
+publish = false
+
+# Only tokio: every process links this, so it must not bring anything along.
+[dependencies]
+tokio = { version = "1", default-features = false, features = ["macros", "signal"] }
+
+[dev-dependencies]
+tokio = { version = "1", default-features = false, features = ["macros", "rt", "time"] }

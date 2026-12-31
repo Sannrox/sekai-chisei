@@ -312,6 +312,20 @@ and drops any partial page written after it.
   can be lossy. Tool-call streams remain denied where semantics cannot be
   preserved.
 
+## Stopping the server
+
+SIGTERM and SIGINT stop `sekai-chisei`, `sekai-plane`, and `chisei-plane` with
+exit code 0. The gRPC listeners close at once, running gRPC requests get up to
+10 seconds to finish, and store work that is still running gets up to 10 more.
+With the telemetry flush, a stop takes at most about 25 seconds, so give the
+container at least 30: Kubernetes does by default, `docker stop` needs
+`--time 30`. Running HTTP/JSON and `/mcp` requests are cut off. A signal that
+arrives while the stores still open or migrate is not handled: the main process
+of a container ignores it, any other process ends at once.
+
+Committed writes are kept. A request that is cut off may have committed, so
+retry it with the same idempotency key.
+
 ## Deployment checklist
 
 - [ ] Insecure mode is disabled.
