@@ -1473,6 +1473,30 @@ pub fn run_for_plane(
     impl std::future::Future<Output = Result<(), Box<dyn std::error::Error>>>,
     Box<dyn std::error::Error>,
 > {
+    run_until(
+        config,
+        stores,
+        active_credentials,
+        tcp_mode,
+        plane,
+        std::future::pending(),
+    )
+}
+
+/// [`run_for_plane`] that stops on `stop`: the gRPC listeners close, and the
+/// server returns once every running request has finished. The caller bounds
+/// that wait. HTTP/JSON and ops requests are not drained.
+pub(crate) fn run_until(
+    config: Config,
+    stores: Arc<CombinedStoreLayout>,
+    active_credentials: Vec<PrincipalCredential>,
+    tcp_mode: GrpcTcpMode,
+    plane: ProcessPlane,
+    stop: impl Future<Output = ()> + Clone + Send + 'static,
+) -> Result<
+    impl std::future::Future<Output = Result<(), Box<dyn std::error::Error>>>,
+    Box<dyn std::error::Error>,
+> {
     // This setup deliberately executes when `run` is called, before the
     // returned future is polled. The PostgreSQL backend uses synchronous
     // clients, so service construction must not acquire or release them from
@@ -1628,6 +1652,7 @@ pub fn run_for_plane(
                 health_service.clone(),
                 plane,
                 stores.clone(),
+                stop.clone(),
             );
 
             if tcp_mode.auth_configured || config.insecure {
@@ -1644,11 +1669,14 @@ pub fn run_for_plane(
                     health_service,
                     plane,
                     stores,
+                    stop,
                 );
-                return tokio::select! {
-                    result = tcp_server => result,
-                    result = uds_server => result,
-                };
+                // Both drain on `stop`; an error from either ends the server.
+                // `tokio::try_join!` would keep the error and make the future
+                // that `run` returns lose `Send`.
+                return futures_util::future::try_join(tcp_server, uds_server)
+                    .await
+                    .map(|_| ());
             }
 
             return uds_server.await;
@@ -1674,6 +1702,7 @@ pub fn run_for_plane(
             health_service,
             plane,
             stores,
+            stop,
         )
         .await
     })
@@ -1693,6 +1722,7 @@ async fn run_tcp<H>(
     health_service: H,
     plane: ProcessPlane,
     stores: Arc<CombinedStoreLayout>,
+    stop: impl Future<Output = ()>,
 ) -> Result<(), Box<dyn std::error::Error>>
 where
     H: tower::Service<http::Request<tonic::body::Body>, Error = Infallible>
@@ -1722,6 +1752,7 @@ where
             health_service,
             plane,
             stores,
+            stop,
         )
         .await
     } else {
@@ -1740,6 +1771,7 @@ where
             health_service,
             plane,
             stores,
+            stop,
         )
         .await
     }
@@ -1756,6 +1788,7 @@ async fn serve_tcp_listener<I, H>(
     health_service: H,
     plane: ProcessPlane,
     stores: Arc<CombinedStoreLayout>,
+    stop: impl Future<Output = ()>,
 ) -> Result<(), Box<dyn std::error::Error>>
 where
     I: tonic::service::Interceptor + Clone + Send + Sync + 'static,
@@ -1813,11 +1846,12 @@ where
                 with_restore_fence(stores, with_plane(plane, ProcessPlane::Chisei, interceptor)),
             ),
         ))
-        .serve_with_incoming(incoming)
+        .serve_with_incoming_shutdown(incoming, stop)
         .await
         .map_err(Into::into)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn serve_uds<I, H>(
     socket_path: String,
     sekai_svc: Arc<sekai_service::SekaiServiceImpl>,
@@ -1826,6 +1860,7 @@ async fn serve_uds<I, H>(
     health_service: H,
     plane: ProcessPlane,
     stores: Arc<CombinedStoreLayout>,
+    stop: impl Future<Output = ()>,
 ) -> Result<(), Box<dyn std::error::Error>>
 where
     I: tonic::service::Interceptor + Clone + Send + Sync + 'static,
@@ -1883,7 +1918,7 @@ where
                 with_restore_fence(stores, with_plane(plane, ProcessPlane::Chisei, interceptor)),
             ),
         ))
-        .serve_with_incoming(UnixListenerStream::new(listener))
+        .serve_with_incoming_shutdown(UnixListenerStream::new(listener), stop)
         .await?)
 }
 

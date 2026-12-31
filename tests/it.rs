@@ -157,6 +157,7 @@ mod gateway_http_smoke;
 mod gateway_log_reader;
 mod governed_fact_backend_conformance;
 mod governed_image_backend_conformance;
+mod graceful_stop;
 mod graph_backend_conformance;
 mod graph_changes_backend_conformance;
 mod grpc_tls_boot;

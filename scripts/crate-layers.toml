@@ -11,6 +11,7 @@ layers = [
         "sekai-ontology",
         "sekai-parquet-export",
         "sekai-proto",
+        "sekai-shutdown",
     ],
     ["ezu-adapter", "sekai-client", "sekai-types"],
     ["chisei-provider", "sekai-source-sdk"],

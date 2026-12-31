@@ -1,12 +1,20 @@
 //! Shared startup for combined, Sekai-only, and Chisei-only processes.
 
 use std::sync::Arc;
+use std::time::Duration;
 
-use tokio::signal;
+use futures_util::FutureExt;
 
 use crate::combined_stores::CombinedStoreLayout;
 use crate::config::Config;
 use crate::plane::{ProcessPlane, plane_registry_anchor, plane_store_identity};
+
+/// How long running gRPC requests may finish after the stop signal.
+const DRAIN_LIMIT: Duration = Duration::from_secs(10);
+/// How long blocking work, such as a store transaction, may finish after the
+/// drain. With the drain and the telemetry flush of up to five seconds, a stop
+/// stays inside the 30 seconds Kubernetes waits before it kills a container.
+const BLOCKING_LIMIT: Duration = Duration::from_secs(10);
 
 pub fn run(plane: ProcessPlane) -> Result<(), Box<dyn std::error::Error>> {
     let mut telemetry = crate::obs::logging::init("sekai-chisei");
@@ -119,38 +127,51 @@ pub fn run(plane: ProcessPlane) -> Result<(), Box<dyn std::error::Error>> {
     let async_runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    let server = crate::grpc::run_for_plane(
+    let stop = {
+        let _runtime_guard = async_runtime.enter();
+        sekai_shutdown::shutdown_signal()?
+    };
+    let stop = async move {
+        stop.await;
+        tracing::info!("shutting down");
+    }
+    .shared();
+    let server = crate::grpc::run_until(
         config,
         Arc::clone(&stores),
         active_credentials,
         grpc_tcp_mode,
         plane,
+        stop.clone(),
     )?;
     let result = {
         let _runtime_guard = async_runtime.enter();
-        async_runtime.block_on(run_server(server))
+        async_runtime.block_on(run_server(server, stop))
     };
     telemetry.shutdown();
-    drop(async_runtime);
+    // A plain drop would wait for blocking work without a limit.
+    async_runtime.shutdown_timeout(BLOCKING_LIMIT);
     drop(stores);
     result
 }
 
+/// Runs `server`, which drains and returns on `stop`, and cuts it off when
+/// requests still run [`DRAIN_LIMIT`] later.
 async fn run_server(
-    server: impl std::future::Future<Output = Result<(), Box<dyn std::error::Error>>>,
+    server: impl Future<Output = Result<(), Box<dyn std::error::Error>>>,
+    stop: impl Future<Output = ()>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let shutdown = async {
-        signal::ctrl_c().await.ok();
-        tracing::info!("shutting down");
+    let drain_limit = async {
+        stop.await;
+        tokio::time::sleep(DRAIN_LIMIT).await;
     };
-
     tokio::select! {
-        result = server => {
-            result?;
+        result = server => result,
+        () = drain_limit => {
+            tracing::warn!("requests still running at the drain limit are cut off");
+            Ok(())
         }
-        _ = shutdown => {}
     }
-    Ok(())
 }
 
 pub fn run_gateway_report(config: &Config) -> Result<(), Box<dyn std::error::Error>> {
