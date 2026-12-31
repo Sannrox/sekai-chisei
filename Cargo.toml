@@ -130,7 +130,7 @@ http-body = "1"
 http-body-util = "0.1"
 pin-project-lite = "0.2"
 tracing = "0.1"
-metrics = "0.24"
+metrics = "0.25"
 chisei-core = { version = "4.0.0", path = "crates/chisei-core" }
 sekai-core = { version = "5.0.0", path = "crates/sekai-core" }
 sekai-domain = { version = "1.1.0", path = "crates/sekai-domain" }
